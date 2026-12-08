@@ -1,0 +1,305 @@
+on achievement earned
+on achievement earned local
+on achievement event
+on achievement info loaded
+on achievement write failed
+on add bullet hit marker
+on add player sonar icon
+on ammo pickup
+on ammo refill
+on announce phase end
+on begin new match
+on bomb abortdefuse
+on bomb abortplant
+on bomb beep
+on bomb begindefuse
+on bomb beginplant
+on bomb defused
+on bomb dropped
+on bomb exploded
+on bomb pickup
+on bomb planted
+on bonus updated
+on bot takeover
+on break breakable
+on break prop
+on broken breakable
+on bullet damage
+on bullet impact
+on buymenu close
+on buymenu open
+on buytime ended
+on cart updated
+on choppers incoming warning
+on client disconnect
+on client loadout changed
+on clientside lesson closed
+on clientside reload custom econ
+on cs game disconnected
+on cs intermission
+on cs match end restart
+on cs pre restart
+on cs prev next spectator
+on cs round final beep
+on cs round start beep
+on cs win panel match
+on cs win panel round
+on decoy detonate
+on decoy firing
+on decoy started
+on defuser dropped
+on defuser pickup
+on demo skip
+on demo start
+on demo stop
+on difficulty changed
+on dm bonus weapon start
+on door break
+on door close
+on door closed
+on door moving
+on door open
+on drone above roof
+on drone cargo detached
+on drone dispatched
+on dronegun attack
+on drop rate modified
+on dynamic shadow light changed
+on dz item interaction
+on enable restart voting
+on endmatch cmm start reveal items
+on endmatch mapvote selecting map
+on enter bombzone
+on enter buyzone
+on enter rescue zone
+on entity killed
+on entity visible
+on event ticket modified
+on exit bombzone
+on exit buyzone
+on exit rescue zone
+on finale start
+on firstbombs incoming warning
+on flare ignite npc
+on flashbang detonate
+on game end
+on game init
+on game message
+on game newmap
+on game phase changed
+on game start
+on gameinstructor draw
+on gameinstructor nodraw
+on gameui hidden
+on gc connected
+on gg killed enemy
+on grenade bounce
+on grenade thrown
+on guardian wave restart
+on hegrenade detonate
+on helicopter grenade punt miss
+on hide deathpanel
+on hltv cameraman
+on hltv changed mode
+on hltv chase
+on hltv chat
+on hltv fixed
+on hltv message
+on hltv rank camera
+on hltv rank entity
+on hltv replay
+on hltv replay status
+on hltv status
+on hltv title
+on hltv versioninfo
+on hostage call for help
+on hostage follows
+on hostage hurt
+on hostage killed
+on hostage rescued
+on hostage rescued all
+on hostage stops following
+on hostname changed
+on inferno expire
+on inferno extinguish
+on inferno startburn
+on inspect weapon
+on instructor close lesson
+on instructor server hint create
+on instructor server hint stop
+on instructor start lesson
+on inventory updated
+on item equip
+on item pickup
+on item pickup failed
+on item pickup slerp
+on item purchase
+on item remove
+on item schema initialized
+on jointeam failed
+on local player controller team
+on local player pawn changed
+on local player team
+on loot crate opened
+on loot crate visible
+on map shutdown
+on map transition
+on match end conditions
+on material default complete
+on mb input lock cancel
+on mb input lock success
+on molotov detonate
+on nav blocked
+on nav generate
+on nextlevel changed
+on open crate instr
+on other death
+on parachute deploy
+on parachute pickup
+on physgun pickup
+on player activate
+on player avenged teammate
+on player blind
+on player changename
+on player connect
+on player connect full
+on player death
+on player decal
+on player disconnect
+on player falldamage
+on player footstep
+on player full update
+on player given c4
+on player hintmessage
+on player hurt
+on player info
+on player jump
+on player ping
+on player ping stop
+on player radio
+on player reset vote
+on player score
+on player shoot
+on player sound
+on player spawn
+on player spawned
+on player stats updated
+on player team
+on ragdoll dissolved
+on read game titledata
+on repost xbox achievements
+on reset game titledata
+on round announce final
+on round announce last round half
+on round announce match point
+on round announce match start
+on round announce warmup
+on round end
+on round end upload stats
+on round freeze end
+on round mvp
+on round officially ended
+on round poststart
+on round prestart
+on round start
+on round start post nav
+on round start pre entity
+on round time warning
+on seasoncoin levelup
+on server cvar
+on server message
+on server pre shutdown
+on server shutdown
+on server spawn
+on set instructor group enabled
+on sfuievent
+on show deathpanel
+on show survival respawn status
+on silencer detach
+on silencer off
+on silencer on
+on smoke beacon paradrop
+on smokegrenade detonate
+on smokegrenade expired
+on spec mode updated
+on spec target updated
+on start halftime
+on start vote
+on store pricesheet updated
+on survival announce phase
+on survival no respawns final
+on survival no respawns warning
+on survival paradrop break
+on survival paradrop spawn
+on survival teammate respawn
+on switch team
+on tagrenade detonate
+on team info
+on team intro end
+on team intro start
+on team score
+on teamchange pending
+on teamplay broadcast audio
+on teamplay round start
+on tournament reward
+on trial time expired
+on ugc file download finished
+on ugc file download start
+on ugc map download error
+on ugc map info received
+on ugc map unsubscribed
+on update matchmaking stats
+on user data downloaded
+on vip escaped
+on vip killed
+on vote cast
+on vote cast no
+on vote cast yes
+on vote changed
+on vote ended
+on vote failed
+on vote options
+on vote passed
+on vote started
+on warmup end
+on weapon fire
+on weapon fire on empty
+on weapon reload
+on weapon zoom
+on weapon zoom rifle
+on weaponhud selection
+on write game titledata
+on write profile data
+
+=== LISTENERS WIRED (use the same "on <name>:" syntax) ===
+on map start            (binds: map name)
+on map end
+on client connected     (binds: player, slot)
+on client disconnect    (binds: player, slot)
+on client put in server (binds: player, slot)
+on client authorized    (binds: player, slot, steamid)
+on client voice         (binds: player, slot)
+on hostname changed     (binds: hostname)
+on entity created       (binds: entity)
+on entity spawned       (binds: entity)
+on entity deleted       (binds: entity)
+on chat                 (binds: player, message, team chat)   [alias: on player chat]
+on buttons changed      (binds: player, pressed, released)
+on player take damage    (binds: victim, attacker, damage)  -> set damage to X / cancel damage
+on take damage           (binds: victim, attacker, damage)  -> entity version
+
+=== LISTENERS NOT YET WIRED (niche / need extra plumbing) ===
+on con var changed, on custom hud clicked, on entity parent changed, on check transmit
+on client disconnect post, on server pre/post entity think, on server pre world update
+on server precache resources, on server pre fatal shutdown, on server hibernation update
+on update when not in game, on game server steam api activated/deactivated, on metamod all plugins loaded
+on tick  (use "every tick:" instead)
+
+=== EVENT FIELD BINDING ===
+Every event auto-binds its fields by spaced-lowercase name:
+  Userid   -> player  AND  victim   (also sets the implicit "player")
+  Attacker -> attacker
+  all other fields -> their spaced-lowercase name, e.g.
+    DmgHealth -> {dmg health}, BlindDuration -> {blind duration}, Site -> {site},
+    Headshot -> {headshot}, Weapon -> {weapon}, X/Y/Z -> {x}/{y}/{z}
+Players bind as controllers; ints/floats as numbers; bools as true/false; strings as text.
