@@ -527,9 +527,9 @@ every 3 seconds:
 ## included scripts
 
 check `scripts/` for bigger working examples:
-- [scripts/lifesteal.cskript.disabled](scripts/lifesteal.cskript) - full lifesteal gamemode (health drain, max hp, multiplier, round carry-over, hud)
-- [scripts/knife.cskript.disabled](scripts/knife.cskript) - charge-up spinning throwing knives with ray/capsule hit detection and fake killfeed icons
-- [scripts/admin.cskript.disabled](scripts/admin.cskript) - admin commands & menu (`!admin`, `!freeze`, `!noclip`, `!slap`, `!bury`, `!blind`, `!mute`, `!gag`, `!scale`, `!invis`, `!cvar`)
+- [scripts/lifesteal.cskript](scripts/lifesteal.cskript.disabled) - full lifesteal gamemode (health drain, max hp, multiplier, round carry-over, hud)
+- [scripts/knife.cskript](scripts/knife.cskript.disabled) - charge-up spinning throwing knives with ray/capsule hit detection and fake killfeed icons
+- [scripts/admin.cskript](scripts/admin.cskript.disabled) - admin commands & menu (`!admin`, `!freeze`, `!noclip`, `!slap`, `!bury`, `!blind`, `!mute`, `!gag`, `!scale`, `!invis`, `!cvar`)
 
 ---
 
