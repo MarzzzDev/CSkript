@@ -10,6 +10,7 @@ public partial class CSkript
         startTouchTriggers.Clear();
         eventTriggers.Clear();
         commandTriggers.Clear();
+        functionTriggers.Clear();
         menuDefs.Clear();
         options.Clear();
         registryNames.Clear();
@@ -20,14 +21,28 @@ public partial class CSkript
         foreach (var file in Directory.EnumerateFiles(scriptsDir, "*.cskript", SearchOption.AllDirectories))
         {
             string text;
-            try { text = File.ReadAllText(file); }
-            catch (Exception ex) { Console.WriteLine($"[{ModuleName}] could not read {file}: {ex.Message}"); continue; }
+            try
+            {
+                text = File.ReadAllText(file);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[{ModuleName}] could not read {file}: {ex.Message}");
+                continue;
+            }
 
             scanRegistries(text);
 
             List<Trigger> triggers;
-            try { triggers = parseScript(Path.GetFileName(file), text); }
-            catch (Exception ex) { Console.WriteLine($"[{ModuleName}] could not parse {file}: {ex.Message}"); continue; }
+            try
+            {
+                triggers = parseScript(Path.GetFileName(file), text);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[{ModuleName}] could not parse {file}: {ex.Message}");
+                continue;
+            }
 
             foreach (var trigger in triggers)
             {
@@ -38,6 +53,7 @@ public partial class CSkript
                     case TriggerKind.Interval: intervalTriggers.Add(trigger); break;
                     case TriggerKind.Load: loadTriggers.Add(trigger); break;
                     case TriggerKind.Command: commandTriggers[trigger.Name] = trigger; break;
+                    case TriggerKind.Function: functionTriggers[trigger.Name] = trigger; break;
                     case TriggerKind.StartTouch: startTouchTriggers.Add(trigger); break;
                     case TriggerKind.Event:
                         if (!eventTriggers.TryGetValue(trigger.Name, out var list))
@@ -166,6 +182,11 @@ public partial class CSkript
             trigger.Kind = TriggerKind.Command;
             trigger.Name = head.Substring("command ".Length).Trim().Trim('"');
         }
+        else if (head.StartsWith("function "))
+        {
+            trigger.Kind = TriggerKind.Function;
+            trigger.Name = head.Substring("function ".Length).Trim().Trim('"');
+        }
         else if (head.StartsWith("every "))
         {
             trigger.Kind = TriggerKind.Interval;
@@ -248,6 +269,8 @@ public partial class CSkript
         if (parts.Length > 0 && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double parsed))
             value = parsed;
         string unit = parts.Length > 1 ? parts[^1].ToLower() : "second";
+        if (unit.StartsWith("ms") || unit.StartsWith("milli")) return value / 1000.0;
+        if (unit.StartsWith("tick")) return value * (1.0 / 64.0);
         if (unit.StartsWith("minute")) return value * 60.0;
         if (unit.StartsWith("hour")) return value * 3600.0;
         return value;
@@ -294,9 +317,23 @@ public partial class CSkript
                     stmt.Kind = StmtKind.Loop;
                     stmt.Text = headerText.Substring(5).Trim();
                 }
+                else if (headerLower.StartsWith("while "))
+                {
+                    stmt.Kind = StmtKind.While;
+                    stmt.Text = headerText.Substring(6).Trim();
+                }
                 else if (headerLower == "on next frame")
                 {
                     stmt.Kind = StmtKind.NextFrame;
+                }
+                else if (headerLower == "on next world update")
+                {
+                    stmt.Kind = StmtKind.NextWorldUpdate;
+                }
+                else if (headerLower.StartsWith("run on tick "))
+                {
+                    stmt.Kind = StmtKind.RunOnTick;
+                    stmt.Text = headerText.Substring("run on tick ".Length).Trim();
                 }
                 else if (headerLower.StartsWith("after "))
                 {

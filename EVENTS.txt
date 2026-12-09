@@ -272,28 +272,38 @@ on write game titledata
 on write profile data
 
 === LISTENERS WIRED (use the same "on <name>:" syntax) ===
-on map start            (binds: map name)
+on map start                        (binds: map name)
 on map end
-on client connected     (binds: player, slot)
-on client disconnect    (binds: player, slot)
-on client put in server (binds: player, slot)
-on client authorized    (binds: player, slot, steamid)
-on client voice         (binds: player, slot)
-on hostname changed     (binds: hostname)
-on entity created       (binds: entity)
-on entity spawned       (binds: entity)
-on entity deleted       (binds: entity)
-on chat                 (binds: player, message, team chat)   [alias: on player chat]
-on buttons changed      (binds: player, pressed, released)
-on player take damage    (binds: victim, attacker, damage)  -> set damage to X / cancel damage
-on take damage           (binds: victim, attacker, damage)  -> entity version
-
-=== LISTENERS NOT YET WIRED (niche / need extra plumbing) ===
-on con var changed, on custom hud clicked, on entity parent changed, on check transmit
-on client disconnect post, on server pre/post entity think, on server pre world update
-on server precache resources, on server pre fatal shutdown, on server hibernation update
-on update when not in game, on game server steam api activated/deactivated, on metamod all plugins loaded
-on tick  (use "every tick:" instead)
+on client connected                 (binds: player, slot)
+on client disconnect                (binds: player, slot)
+on client disconnect post           (binds: player, slot)
+on client put in server             (binds: player, slot)
+on client authorized                (binds: player, slot, steamid)
+on client voice                     (binds: player, slot)
+on hostname changed                 (binds: hostname)
+on entity created                   (binds: entity)
+on entity spawned                   (binds: entity)
+on entity deleted                   (binds: entity)
+on entity parent changed            (binds: entity, parent)
+on chat                             (binds: player, message, team chat) -> cancel chat
+on buttons changed                  (binds: player, pressed, released)
+on player take damage               (binds: victim, attacker, damage)   -> set damage to X / cancel damage
+on take damage                      (binds: victim, attacker, damage)   -> entity pre-damage
+on player take damage post          (binds: victim, attacker, damage)
+on take damage post                 (binds: victim, attacker, damage)
+on server pre entity think
+on server post entity think
+on server pre world update          (binds: simulating)
+on server hibernation update        (binds: hibernating)
+on server precache resources        -> precache "<resource>"
+on server pre fatal shutdown
+on update when not in game          (binds: frame time)
+on con var changed                  (binds: convar, value)              [aliases: on convar changed, on cvar changed]
+on game server steam api activated
+on game server steam api deactivated
+on metamod all plugins loaded
+on tick                             (use "every tick:")
+on start touch                      (binds: entity 1, entity 2)
 
 === EVENT FIELD BINDING ===
 Every event auto-binds its fields by spaced-lowercase name:
