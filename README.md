@@ -1,6 +1,13 @@
+<p align="center">
+  <img src="docs/banner.png" alt="CSkript" width="760">
+</p>
+
 # cskript
 
 cskript is basically skript (the minecraft plugin) but for CS2 / CounterStrikeSharp. you write `.cskript` files, drop them in the `scripts/` folder next to the plugin, and they just run. edit a file, save it, it reloads (or run `css_cskreload` / `!cskript` if you're impatient).
+
+- **Docs:** https://marzzzdev.github.io/CSkript/
+- **Releases:** https://github.com/MarzzzDev/CSkript/releases
 
 it's an interpreter i wrote on top of CounterStrikeSharp, so (ALMOST) anything CSS can do, you can do it straight from a script. a few full plugins already run on it (including lifesteal and throwing knives rewritten in this format, plus an admin script).
 

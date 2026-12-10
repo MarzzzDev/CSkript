@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSkript Docs</title>
+    <meta name="description" content="Plain-English scripting for CS2 / CounterStrikeSharp. Drop .cskript files in scripts/ and they hot-reload.">
+    <meta property="og:title" content="CSkript Docs">
+    <meta property="og:description" content="Plain-English scripting for CS2 / CounterStrikeSharp. Drop .cskript files in scripts/ and they hot-reload.">
+    <meta property="og:image" content="https://marzzzdev.github.io/CSkript/banner.png">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="https://marzzzdev.github.io/CSkript/banner.png">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="shortcut icon" href="favicon.ico">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="header">
+        <div class="header-left">
+            <a class="logo-link" href="#intro"><img class="logo-img" src="logo.png" alt="CSkript"></a>
+            <span class="ver-tag">v2.0.11</span>
+        </div>
+
+        <div class="search-wrap">
+            <input id="globalSearch" class="search-input" type="text" placeholder="Search docs..." autocomplete="off">
+            <div id="searchResults" class="search-results hidden"></div>
+        </div>
+
+        <div class="header-right">
+            <a class="nav-link" href="#recipes">Examples</a>
+            <a class="nav-link" href="#events">Events (272)</a>
+            <a class="nav-link" href="https://github.com/MarzzzDev/CSkript" target="_blank" rel="noopener">GitHub</a>
+        </div>
+    </header>
+
+    <div class="layout">
+        <nav class="sidebar" id="sidebar">
+            <div class="side-group">
+                <div class="side-title">Start</div>
+                <a class="side-link" href="#intro">Install</a>
+                <a class="side-link" href="#recipes">Examples</a>
+                <a class="side-link" href="#ide">VS Code Extension</a>
+            </div>
+            <div class="side-group">
+                <div class="side-title">Language</div>
+                <a class="side-link" href="#basics">Basics &amp; Triggers</a>
+                <a class="side-link" href="#variables">Variables &amp; Options</a>
+                <a class="side-link" href="#conditions">Conditions &amp; Chaining</a>
+                <a class="side-link" href="#loops">Loops &amp; Timers</a>
+                <a class="side-link" href="#functions">Functions &amp; Menus</a>
+            </div>
+            <div class="side-group">
+                <div class="side-title">Reference</div>
+                <a class="side-link" href="#effects-player">Players &amp; Admin</a>
+                <a class="side-link" href="#effects-weapons">Weapons, Money &amp; VData</a>
+                <a class="side-link" href="#effects-chat">Chat, HUD &amp; Colors</a>
+                <a class="side-link" href="#effects-world">World, FX &amp; Raytracing</a>
+                <a class="side-link" href="#effects-server">Perms, ConVars &amp; Match</a>
+                <a class="side-link" href="#properties">Properties</a>
+                <a class="side-link" href="#expressions">Math, Vectors &amp; Strings</a>
+                <a class="side-link" href="#events">All 272 Events &amp; Listeners</a>
+            </div>
+        </nav>
+
+        <main class="content">
+            <section id="intro">
+                <h1>Getting Started</h1>
+                <p class="lead">Plain-English scripting for CS2 / CounterStrikeSharp. Drop a <code>.cskript</code> file in <code>scripts/</code>, save it, and it reloads on the server. No C# or compiling needed.</p>
+
+                <h3>Install</h3>
+                <ol>
+                    <li>Grab the latest zip from <a href="https://github.com/MarzzzDev/CSkript/releases" target="_blank" rel="noopener">GitHub Releases</a>.</li>
+                    <li>Extract <code>CSkript/</code> into <code>game/csgo/addons/counterstrikesharp/plugins/</code>.</li>
+                    <li>Make a <code>.cskript</code> file in <code>plugins/CSkript/scripts/</code>. The included example scripts have <code>.disabled</code> at the end by default, so rename them (or toggle them in-game with <code>!cskript</code>) to turn them on.</li>
+                </ol>
+
+                <div class="code-block">
+<pre><code>command "hello":
+    if sender is not valid then stop
+    send chat " %green%hey %sender's name%!" to sender</code></pre>
+                </div>
+
+                <p>That gives you <code>!hello</code> and <code>/hello</code> in chat plus <code>css_hello</code> in console. Save the file and it loads right away without restarting the server.</p>
+
+                <div class="note">
+                    Built-in commands: <code>css_cskreload</code> reloads all scripts, and <code>!cskript</code> (needs <code>@css/root</code>) opens the in-game menu to toggle scripts on/off.
+                </div>
+            </section>
+
+            <section id="recipes">
+                <h2>Examples</h2>
+                <p>Small working scripts you can drop into <code>scripts/</code> and mess around with.</p>
+
+                <h3>Low gravity command with cooldown</h3>
+                <div class="code-block">
+<pre><code>command "moon":
+    if sender is not valid or dead then stop
+    if cooldown "moon" of sender is active then stop
+    set cooldown "moon" of sender to 10 seconds
+    set sender's gravity to 0.25
+    send chat " %lightblue%low gravity for 5s" to sender
+    after 5 seconds:
+        if sender is valid then set sender's gravity to 1</code></pre>
+                </div>
+
+                <h3>Heal on kill + killstreak reward</h3>
+                <div class="code-block">
+<pre><code>on player death:
+    if attacker is not valid or attacker's team is victim's team then stop
+    heal attacker by 20
+    add 1 to {-streak::%attacker's steamid%}
+    if {-streak::%attacker's steamid%} = 3:
+        give named item "weapon_hegrenade" to attacker
+        send chat " %gold%3 killstreak! +1 HE grenade" to attacker
+
+on player spawn:
+    delete {-streak::%player's steamid%}</code></pre>
+                </div>
+
+                <h3>3-second spawn protection</h3>
+                <div class="code-block">
+<pre><code>on player spawn:
+    if player is not valid then stop
+    set {-sp::%player's steamid%} to true
+    color player to 100 180 255 180
+    after 3 seconds:
+        delete {-sp::%player's steamid%}
+        if player is valid then color player to 255 255 255 255
+
+on player take damage:
+    if {-sp::%victim's steamid%} is set then cancel damage</code></pre>
+                </div>
+
+                <h3>Double jump</h3>
+                <div class="code-block">
+<pre><code>on buttons changed:
+    if player is not valid or dead then stop
+    if player is on ground:
+        delete {-dj::%player's steamid%}
+        stop
+    if player is holding jump and {-dj::%player's steamid%} is not set:
+        set {-dj::%player's steamid%} to true
+        set {_v} to player's velocity
+        set player's velocity to vector({_v}'s x, {_v}'s y, 310)</code></pre>
+                </div>
+
+                <h3>Custom overpowered weapon (VData)</h3>
+                <div class="code-block">
+<pre><code>command "supergun":
+    if sender is not valid or dead then stop
+    if sender does not have permission "@css/generic" then stop
+    set {_w} to sender's active weapon
+    if {_w} is not valid then stop
+    set {_w}'s weapon damage to 80
+    set {_w}'s max clip to 100
+    set {_w}'s clip to 100
+    set {_w}'s cycle time to 0.05
+    set {_w}'s is full auto to true
+    send chat " %gold%upgraded your weapon" to sender</code></pre>
+                </div>
+            </section>
+
+            <section id="ide">
+                <h2>VS Code Extension</h2>
+                <p>Coming soon.</p>
+            </section>
+
+            <section id="basics">
+                <h2>Basics &amp; Triggers</h2>
+                <ul>
+                    <li><strong>Indentation defines blocks</strong> (4 spaces or tabs, stay consistent). A line ending in <code>:</code> opens a block.</li>
+                    <li><code>#</code> starts a comment.</li>
+                    <li>Strings use <code>"double quotes"</code>. Inside strings, <code>%expr%</code> and <code>{var}</code> are evaluated inline.</li>
+                    <li>New <code>command</code>, <code>every</code>, and <code>on</code> triggers hot-register on reload without restarting the server.</li>
+                </ul>
+
+                <table>
+                    <thead><tr><th>Trigger</th><th>What it does</th><th>Auto-bound variables</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>command "name":</code></td><td>Registers <code>!name</code>, <code>/name</code>, <code>css_name</code></td><td><code>sender</code>, <code>arg-count</code>, <code>arg-string</code>, <code>arg 1</code>, <code>arg 2</code>...</td></tr>
+                        <tr><td><code>on &lt;event&gt;:</code></td><td>Hooks any of the 272 CS2 events or 32 listeners</td><td><code>player</code>, <code>victim</code>, <code>attacker</code>, + event fields</td></tr>
+                        <tr><td><code>every &lt;N&gt; seconds:</code></td><td>Repeating timer (<code>ms</code>, <code>ticks</code>, <code>seconds</code>, <code>minutes</code>, <code>hours</code>)</td><td>none</td></tr>
+                        <tr><td><code>every tick:</code></td><td>Runs every server tick (64/sec)</td><td>none</td></tr>
+                        <tr><td><code>function "name":</code></td><td>Reusable function called via <code>call "name" with ...</code></td><td><code>arg 1</code>, <code>arg 2</code>... (supports <code>return</code>)</td></tr>
+                        <tr><td><code>menu "name":</code></td><td>Reusable chat / HTML / console menu</td><td><code>player</code>, <code>sender</code> inside each <code>option</code></td></tr>
+                        <tr><td><code>options:</code></td><td>File-scoped compile-time constants (<code>{@key}</code>)</td><td>none</td></tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <section id="variables">
+                <h2>Variables &amp; Options</h2>
+                <table>
+                    <thead><tr><th>Syntax</th><th>Scope</th><th>Lifetime</th></tr></thead>
+                    <tbody>
+                        <tr><td><code>{_x}</code></td><td>Local</td><td>Only inside the current trigger or function run</td></tr>
+                        <tr><td><code>{-x}</code></td><td>Global (runtime)</td><td>Shared across all scripts; wiped on server restart</td></tr>
+                        <tr><td><code>{x}</code></td><td>Global (saved)</td><td>Persisted to <code>variables.json</code> across restarts</td></tr>
+                        <tr><td><code>{@x}</code></td><td>File option</td><td>Compile-time constant scoped to the current file</td></tr>
+                    </tbody>
+                </table>
+
+                <div class="code-block">
+<pre><code>options:
+    max_hp: 150
+
+set {-kills::%player's steamid%} to 0
+add 1 to {-kills::%player's steamid%}
+subtract 1 from {lives}
+multiply {mult} by 2
+divide {score} by 2
+
+add "ak47" to {_guns::*}
+remove "ak47" from {_guns::*}
+sort {_guns::*}
+shuffle {_guns::*}
+set {_n} to size of {_guns::*}
+set {_txt} to join {_guns::*} with ", "
+clear {_guns::*}
+delete {-kills::%id%}</code></pre>
+                </div>
+
+                <h3>Built-in Cooldowns</h3>
+                <div class="code-block">
+<pre><code>set cooldown "dash" of player to 3 seconds
+if cooldown "dash" of player is active then stop
+if cooldown "dash" of player is ready then send chat " ready!" to player
+send chat " %cooldown "dash" of player%s left" to player
+delete cooldown "dash" of player</code></pre>
+                </div>
+            </section>
+
+            <section id="conditions">
+                <h2>Conditions &amp; Chaining</h2>
+                <p>Comparisons: <code>=</code>, <code>!=</code>, <code>&gt;</code>, <code>&lt;</code>, <code>&gt;=</code>, <code>&lt;=</code>, <code>is</code>, <code>is not</code>. Combine with short-circuit <code>and</code> (<code>&amp;&amp;</code>), <code>or</code> (<code>||</code>), <code>not</code>. Inline ternary: <code>set {_x} to 5 if player is alive else 0</code>.</p>
+
+                <div class="code-block">
+<pre><code># shared-subject chaining (evaluates subject once)
+if loop-player is valid and connected and alive then:
+    heal loop-player by 5
+
+# inline one-liners
+if sender is not valid or dead then stop
+else if sender's health &lt; 50 then heal sender by 25
+else send chat " full hp" to sender</code></pre>
+                </div>
+
+                <h3>State &amp; Check Keywords</h3>
+                <div class="prop-list">is valid, is set, is null, is true / false, is alive / dead, is connected, is bot / human, is frozen, is scoped, is ducking, is muted / gagged, is on ground, is in air, is in buyzone, is empty, is a number, is holding &lt;btn&gt;, has permission "@flag", is in group "#grp", can target &lt;p&gt;, has weapon "weapon_...", contains "x", starts with "x", ends with "x"</div>
+                <p><strong>Buttons for <code>is holding</code>:</strong> <code>attack</code>, <code>attack2</code>, <code>jump</code>, <code>duck</code>, <code>use</code>, <code>reload</code>, <code>speed</code>, <code>forward</code>, <code>back</code>, <code>left</code>, <code>right</code>, <code>score</code>, <code>inspect</code>.</p>
+            </section>
+
+            <section id="loops">
+                <h2>Loops &amp; Timers</h2>
+                <div class="code-block">
+<pre><code>loop all players:                        # loop-player
+loop all alive players:                  # also: dead players / bots / humans
+loop all terrorists:                     # also: counter-terrorists / spectators
+loop all weapons of player:              # loop-weapon
+loop all projectiles:                    # loop-entity
+loop all entities:                       # loop-entity
+loop all entities of "chicken":          # filtered by designer name
+loop players within 300 of pos:          # also: alive players / entities (binds loop-distance)
+loop 8 times:                            # loop-number (1..8)
+loop {-kills::*}:                        # loop-index, loop-value
+while {_i} &lt; 10:                         # max 10,000 iterations
+    add 1 to {_i}</code></pre>
+                </div>
+
+                <div class="code-block">
+<pre><code>after 3 seconds:
+    broadcast " 3 seconds passed"
+
+start timer "spam" every 2 seconds:
+    broadcast " tick"
+
+cancel timer "spam"
+
+on next frame:
+    # runs next server frame
+
+on next world update:
+    # runs next world update
+
+run on tick tick count + 64:
+    # runs on a specific tick</code></pre>
+                </div>
+            </section>
+
+            <section id="functions">
+                <h2>Functions &amp; Menus</h2>
+                <div class="code-block">
+<pre><code>function "bonus":
+    set {_p} to arg 1
+    set {_amt} to arg 2
+    set {_p}'s health to {_p}'s health + {_amt}
+    return {_p}'s health
+
+command "boost":
+    set {_hp} to call "bonus" with sender, 50
+    send chat " %green%new hp: %{_hp}%" to sender</code></pre>
+                </div>
+
+                <div class="code-block">
+<pre><code>menu "guns":
+    title: "Buy a gun"
+    option "AK-47":
+        give named item "weapon_ak47" to player
+    option "AWP":
+        give named item "weapon_awp" to player
+
+command "buy":
+    open menu "guns" for sender          # also: open html menu / open console menu / close menu</code></pre>
+                </div>
+            </section>
+
+            <section id="effects-player">
+                <h2>Players &amp; Admin Effects</h2>
+                <div class="code-block">
+<pre><code>set player's health to 100
+set player's velocity to vector(0, 0, 500)
+heal player [by 25]
+kill player                                 # alias: slay
+respawn player
+kick player
+ban player [for 10 minutes]
+disconnect player
+switch player to team 2                     # 2 = T, 3 = CT, 1 = Spec
+freeze player / unfreeze player
+noclip player / unnoclip player
+blind player [for 3 seconds] / unblind player
+slap player [for 5 damage] [with force 400]
+push player with vector(0, 0, 500)
+swap player and other
+bury player [by 35] / unbury player
+mute player / unmute player
+gag player / ungag player
+silence player / unsilence player
+set listen override of p1 to p2 as default|mute|hear
+teleport entity to vector(0, 0, 100) with angles null and velocity null
+deal [schema take] damage 50 from attacker to victim
+set killfeed icon of player to "knife"</code></pre>
+                </div>
+
+                <h3>Damage Modification</h3>
+                <div class="code-block">
+<pre><code>on player take damage:
+    set damage to damage / 2                # halve all damage
+    # or: cancel damage</code></pre>
+                </div>
+            </section>
+
+            <section id="effects-weapons">
+                <h2>Weapons, Money &amp; VData</h2>
+                <div class="code-block">
+<pre><code>give [named item] "weapon_ak47" to player
+give money 1000 to player
+take money 500 from player
+give armor 100 to player
+strip weapons from player
+remove weapon "weapon_awp" from player
+drop player's active weapon
+drop all weapons of player
+equip "weapon_knife" for player
+refill ammo of player</code></pre>
+                </div>
+                <p>Read or modify live weapon VData stats directly off a weapon entity (<code>set {_w} to player's active weapon</code>):</p>
+                <div class="prop-list">clip, reserve, max clip, max reserve, weapon damage, weapon range, weapon speed, cycle time, armor ratio, penetration, headshot multiplier, spread, bullets, is full auto, weapon price, kill award, next attack, next primary attack, next secondary attack</div>
+            </section>
+
+            <section id="effects-chat">
+                <h2>Chat, HUD &amp; Colors</h2>
+                <div class="code-block">
+<pre><code>send chat " hi" to player
+send center " big middle text" to player
+send center html "&lt;font color='red'&gt;html text&lt;/font&gt;" to player
+send center alert " alert" to player
+send console " console msg" to player
+broadcast [chat|center|center html|center alert|console] " message"
+print " server console log"
+cancel chat                                 # inside on chat:</code></pre>
+                </div>
+                <p><strong>Chat color tags:</strong></p>
+                <div class="prop-list">%default%, %white%, %darkred%, %green%, %lightyellow%, %lightblue%, %olive%, %lime%, %red%, %lightpurple%, %purple%, %grey%, %yellow%, %gold%, %silver%, %blue%, %darkblue%, %bluegrey%, %magenta%, %lightred%, %orange%</div>
+            </section>
+
+            <section id="effects-world">
+                <h2>World, FX &amp; Raytracing</h2>
+                <p>Every <code>spawn ...</code> command binds <code>last spawned</code> so you can color, scale, parent, or teleport it on the next line.</p>
+                <div class="code-block">
+<pre><code>spawn particle "particles/explosions_fx/explosion_c4_500.vpcf" at pos [for 5 seconds]
+spawn particle "particles/burning_fx/burning_character.vpcf" on player for 5 seconds
+spawn light at player's eye position color 255 200 100 brightness 3 radius 250 for 5 seconds
+spawn prop "models/props/de_inferno/hr_i/missile/missile_02.vmdl" at pos for 10 seconds
+spawn entity "chicken" at pos for 20 seconds
+
+play sound "sounds/ui/panorama/round_report_round_won_01.vsnd" to player
+play sound "..." volume 0.3 to all
+play sound "..." volume 0.5 at pos
+play sound "SoundEventName" volume 0.8 on entity
+
+draw beam from p1 to p2 width 3 color 255 0 0 for 5 seconds
+draw text "hello" at pos size 42 color 255 255 255 for 5 seconds
+
+set {_hit} to trace from player's eye position to vector(0, 0, 0)
+if {_hit}'s hit is true:
+    send chat " hit at %{_hit}'s point%" to player
+
+color entity to 255 80 80 [200]
+hide entity / show entity
+scale entity to 1.5
+set model of entity to "models/..."
+parent entity to target / unparent entity
+remove entity
+fire input "Open" [with ""] on entity
+explode at pos [damage 100] [radius 300] [knockback 500] [from attacker]
+shake player [amplitude 12] [for 2 seconds]
+fade player color 255 0 0 [180] [for 1 seconds]
+precache "models/..."                       # inside on server precache resources:</code></pre>
+                </div>
+            </section>
+
+            <section id="effects-server">
+                <h2>Permissions, ConVars, Match &amp; Schema</h2>
+                <div class="code-block">
+<pre><code>grant permission "@css/vip" to player
+revoke permission "@css/vip" from player
+add player to group "#css/vip"
+remove player from group "#css/vip"
+set immunity of player to 50
+
+set convar "sv_gravity" to 400
+set fake convar "sv_cheats" to "1" for player
+execute command "mp_restartgame 1"
+execute client command "slot3" for player
+execute client command from server "status" for player
+
+terminate round [in 3 seconds] [with reason 10]
+set t score to 10 / set ct score to 10
+defuse bomb
+pause match / unpause match
+change map to "de_mirage"
+save variables / reload scripts
+
+# raw Source 2 schema read/write (int, float, bool, string)
+set schema int of player's pawn class "CBaseEntity" field "m_iHealth" to 200
+set {_hp} to schema int of player's pawn class "CBaseEntity" field "m_iHealth"</code></pre>
+                </div>
+            </section>
+
+            <section id="properties">
+                <h2>Properties</h2>
+                <p>Read with <code>obj's &lt;prop&gt;</code>, write with <code>set obj's &lt;prop&gt; to &lt;val&gt;</code>. Chaining works (<code>set player's active weapon's clip to 99</code>).</p>
+
+                <h3>Player Read</h3>
+                <div class="prop-list" id="propsPlayerRead"></div>
+
+                <h3>Player Write</h3>
+                <div class="prop-list" id="propsPlayerWrite"></div>
+
+                <h3>Entity Read</h3>
+                <div class="prop-list" id="propsEntityRead"></div>
+            </section>
+
+            <section id="expressions">
+                <h2>Math, Vectors, Strings &amp; Lookups</h2>
+                <ul>
+                    <li><strong>Arithmetic:</strong> <code>+ - * / ^</code>, <code>mod</code>, <code>(parens)</code>, <code>pi</code></li>
+                    <li><strong>Math functions:</strong> <code>floor()</code>, <code>ceil()</code>, <code>round()</code>, <code>abs()</code>, <code>sqrt()</code>, <code>min()</code>, <code>max()</code>, <code>sin()</code>, <code>cos()</code>, <code>tan()</code>, <code>asin()</code>, <code>acos()</code>, <code>atan2()</code>, <code>log()</code>, <code>exp()</code>, <code>sign()</code>, <code>deg()</code>, <code>rad()</code>, <code>pow()</code>, <code>clamp(v, lo, hi)</code>, <code>lerp(a, b, t)</code>, <code>number(x)</code></li>
+                    <li><strong>Vectors:</strong> <code>vector(x, y, z)</code>, <code>distance between a and b</code>, <code>dot(a, b)</code>, <code>cross(a, b)</code>, <code>normalized vector(x, y, z)</code>, <code>reflect v across normal</code>, <code>slide v along normal</code>, <code>random vector</code>, <code>forward/right/up vector of &lt;player|ang&gt;</code>, <code>eye position of &lt;player&gt;</code>, <code>vec's x / y / z / length</code></li>
+                    <li><strong>Angles:</strong> <code>angle(pitch, yaw, roll)</code>, <code>angle from a to b</code>, <code>ang's pitch / yaw / roll</code></li>
+                    <li><strong>Strings:</strong> <code>uppercase x</code>, <code>lowercase x</code>, <code>trim x</code>, <code>length of x</code>, <code>replace "a" with "b" in x</code>, <code>substring of x from 0 to 5</code>, <code>index of "a" in x</code>, <code>join {list::*} with ", "</code>, <code>repeat "|" 10 times</code></li>
+                    <li><strong>Random:</strong> <code>random number between 1 and 10</code>, <code>random integer between 1 and 6</code></li>
+                    <li><strong>Player lookups:</strong> <code>player named "marz"</code>, <code>player with userid 2</code>, <code>player with slot 0</code>, <code>player with steamid "..."</code>, <code>random [alive] player / terrorist / ct</code>, <code>nearest player to &lt;player|vec&gt;</code></li>
+                    <li><strong>Server / match:</strong> <code>server time</code>, <code>unix time</code>, <code>tick interval</code>, <code>tick count</code>, <code>engine time</code>, <code>frame time</code>, <code>player count</code>, <code>alive count</code>, <code>t count</code>, <code>ct count</code>, <code>t score</code>, <code>ct score</code>, <code>round number</code>, <code>bomb planted</code>, <code>bomb time left</code>, <code>bomb position</code>, <code>map name</code>, <code>max players</code>, <code>freeze period</code>, <code>warmup period</code>, <code>game paused</code>, <code>entity count [of "chicken"]</code>, <code>convar "sv_gravity"</code>, <code>client convar "cl_interp" of player</code>, <code>immunity of player</code></li>
+                </ul>
+            </section>
+
+            <section id="events">
+                <h2>All 272 CS2 Events &amp; 32 Listeners</h2>
+                <p>Every event auto-binds its fields in spaced lowercase: <code>Userid</code> -> <code>player</code> &amp; <code>victim</code>, <code>Attacker</code> -> <code>attacker</code>, <code>DmgHealth</code> -> <code>dmg health</code>, <code>Headshot</code> -> <code>headshot</code>, <code>Weapon</code> -> <code>weapon</code>, etc. Click any event below to copy it.</p>
+
+                <h3>Listeners</h3>
+                <table id="listenersTable">
+                    <thead><tr><th>Listener</th><th>Bound Variables / Notes</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+
+                <h3>CS2 Game Events</h3>
+                <input id="eventFilter" class="event-filter" type="text" placeholder="Filter 272 CS2 events (e.g. bomb, weapon, round, player, grenade)...">
+                <div id="eventCount" class="event-count"></div>
+                <div id="eventGrid" class="event-grid"></div>
+            </section>
+        </main>
+    </div>
+
+    <script src="events.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
