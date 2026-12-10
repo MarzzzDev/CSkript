@@ -118,7 +118,7 @@ public partial class CSkript
         {
             switch (scope)
             {
-                case VarScope.Option: return plugin.resolveOption(key);
+                case VarScope.Option: return plugin.resolveOption(key, ctx);
                 case VarScope.Local: return ctx.Locals.TryGetValue(key, out var lv) ? lv : null;
                 case VarScope.Mem: return plugin.mem.TryGetValue(key, out var mv) ? mv : null;
                 case VarScope.Global: return plugin.globals.TryGetValue(key, out var gv) ? gv : null;
@@ -554,6 +554,16 @@ public partial class CSkript
         }
     }
 
+    private sealed class CooldownNode : ExprNode
+    {
+        private readonly ExprNode nameExpr;
+        private readonly ExprNode? targetExpr;
+        public CooldownNode(ExprNode nameExpr, ExprNode? targetExpr) { this.nameExpr = nameExpr; this.targetExpr = targetExpr; }
+
+        public override object? Eval(CSkript plugin, ScriptContext ctx)
+            => plugin.cooldownLeft(Str(nameExpr.Eval(plugin, ctx)), targetExpr?.Eval(plugin, ctx));
+    }
+
     private sealed class CallScriptFuncNode : ExprNode
     {
         private readonly ExprNode nameExpr;
@@ -799,6 +809,8 @@ public partial class CSkript
             case "ducking": return plugin.playerDucking(v);
             case "muted": return plugin.playerMuted(v);
             case "gagged": return plugin.playerGagged(v);
+            case "active": return Num(v) > 0;
+            case "ready": return Num(v) <= 0;
             case "empty": return v == null || (v is ListView l && l.Count == 0) || (v is string s && s.Length == 0);
             case "number": case "numeric": return isNumericVal(v);
             default: return equalValues(v, state);
@@ -1528,6 +1540,19 @@ public partial class CSkript
                 return new UnaryOpNode(UnaryOpKind.ConVar, parsePrimary());
             }
 
+            if (wl == "cooldown")
+            {
+                p++;
+                var cdName = parsePrimary();
+                ExprNode? cdTarget = null;
+                if (isWord("of") || isWord("for"))
+                {
+                    p++;
+                    cdTarget = parseUnary();
+                }
+                return new CooldownNode(cdName, cdTarget);
+            }
+
             if (matchPhrase("player", "named"))
                 return new UnaryOpNode(UnaryOpKind.PlayerNamed, parsePrimary());
             if (matchPhrase("player", "with", "userid"))
@@ -1946,7 +1971,7 @@ public partial class CSkript
             return l == "valid" || l == "set" || l == "null" || l == "true" || l == "false"
                 || l == "dead" || l == "alive" || l == "connected" || l == "empty" || l == "bot"
                 || l == "human" || l == "frozen" || l == "scoped" || l == "ducking"
-                || l == "muted" || l == "gagged";
+                || l == "muted" || l == "gagged" || l == "active" || l == "ready";
         }
 
         private static bool isChainStateWord(string w)
@@ -1955,7 +1980,7 @@ public partial class CSkript
             return l == "valid" || l == "set" || l == "null"
                 || l == "dead" || l == "alive" || l == "connected" || l == "empty" || l == "bot"
                 || l == "human" || l == "frozen" || l == "scoped" || l == "ducking"
-                || l == "muted" || l == "gagged";
+                || l == "muted" || l == "gagged" || l == "active" || l == "ready";
         }
     }
 }

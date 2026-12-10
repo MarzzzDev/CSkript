@@ -155,7 +155,7 @@ same `on <name>:` syntax:
 - `on client authorized` (`player`, `slot`, `steamid`)
 - `on hostname changed` (`hostname`)
 - `on chat` (`player`, `message`, `team chat`) - fires on every chat message, `cancel chat` blocks it
-- `on buttons changed` (`player`, `pressed`, `released`)
+- `on buttons changed` (`player`, `pressed`, `released`) / `on player use` (`player`, `target` — fires on `E` press)
 - `on entity created` / `on entity spawned` / `on entity deleted` (`entity`)
 - `on entity parent changed` (`entity`, `parent`)
 - `on player take damage` / `on take damage` - **lets you change or block damage**, see the damage section below
@@ -285,6 +285,7 @@ loop all weapons of player:      # loop-weapon
 loop all projectiles:            # loop-entity (grenades/mollies in flight)
 loop all entities:               # loop-entity
 loop all entities of "chicken":  # filtered by designer name
+loop players within 300 of pos:  # also: alive players / entities within <r> of <pos> (binds loop-distance)
 loop 8 times:                    # loop-number is 1..8
 loop {-kills::*}:                # loop-index, loop-value
 while {_i} < 10:
@@ -483,6 +484,7 @@ spawn entity "chicken" at pos for 20 seconds
 play sound "sounds/ui/panorama/round_report_round_won_01.vsnd" to player
 play sound "..." volume 0.3 to all
 play sound "..." volume 0.5 at pos
+play sound "SoundEventName" volume 0.8 on entity   # 3D world sound on an entity
 
 set {_hit} to trace from player's eye position to vector(0,0,0)
 if {_hit}'s hit is true:
@@ -551,6 +553,7 @@ every 3 seconds:
 ## included scripts
 
 all bundled scripts in `scripts/` end in `.cskript.disabled` by default (remove `.disabled` to enable, or toggle in-game with `!cskript`):
+- [scripts/ricochet.cskript.disabled](scripts/ricochet.cskript.disabled) - Ricochet arena (`!ricochet`, `!skill`, `!rc`) with homing accelerating orb, wall reflections, anti-spam timing parries (0.24s swing window + instant reset on hit), and 4 movement skills (`Dash`, `Super Jump`, `Phase Blink`, `Time Slow`)
 - [scripts/rpg.cskript.disabled](scripts/rpg.cskript.disabled) - custom RPG-7 rocket launcher (`!rpg`) showcasing weapon VData, model/tint, precache, particles, SFX, gravity arc, and TF2-style rocket jumping
 - [scripts/lifesteal.cskript.disabled](scripts/lifesteal.cskript.disabled) - full lifesteal gamemode (health drain, max hp, multiplier, round carry-over, hud)
 - [scripts/knife.cskript.disabled](scripts/knife.cskript.disabled) - charge-up spinning throwing knives with ray/capsule hit detection and fake killfeed icons
@@ -560,7 +563,10 @@ all bundled scripts in `scripts/` end in `.cskript.disabled` by default (remove 
 
 ## things to know
 
-- adding a brand-new `command` / `every N seconds` / listener in a script needs a **server restart** to register the hook with CSS. editing the *body* of existing events/commands hot-reloads fine on save.
+- adding a brand-new `command` / `every N seconds` / event / listener now **hot-registers on reload** (no server restart needed!).
+- `options:` are scoped **per script file**, so two scripts with the same option name won't overwrite each other.
+- built-in cooldowns: `set cooldown "dash" of player to 3 seconds`, `if cooldown "dash" of player is active then stop` (or `is ready`, or read remaining seconds with `%cooldown "dash" of player%`), `delete cooldown "dash" of player`.
+- custom killfeed icons: `set killfeed icon of player to "knife"`.
 - `{_local}` vars reset every trigger run - if you need something to stick between ticks or between events, use `{-global}`.
 - `sender` can be null (server console) - guard player stuff with `if sender is valid`.
 - `while` loops stop at 10k iterations and recursive functions cap at depth 32 so you don't freeze the server by accident.

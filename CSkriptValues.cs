@@ -272,7 +272,7 @@ public partial class CSkript
     public object? getVar(string key, ScriptContext ctx)
     {
         if (key.StartsWith("@"))
-            return resolveOption(key.Substring(1));
+            return resolveOption(key.Substring(1), ctx);
         var store = storeFor(key, ctx);
         if (key.EndsWith("::*"))
             return new ListView(store, key.Substring(0, key.Length - 1));
@@ -298,15 +298,53 @@ public partial class CSkript
         markDirty(key);
     }
 
-    private object? resolveOption(string name)
+    private object? resolveOption(string name, ScriptContext? ctx = null)
     {
-        if (!options.TryGetValue(name, out var raw))
+        string? raw = null;
+        if (ctx != null && ctx.Source.Length > 0 && fileOptions.TryGetValue(ctx.Source, out var scoped) && scoped.TryGetValue(name, out var scopedVal))
+            raw = scopedVal;
+        else if (options.TryGetValue(name, out var globalVal))
+            raw = globalVal;
+
+        if (raw == null)
             return null;
         raw = raw.Trim();
         if (raw.Equals("true", StringComparison.OrdinalIgnoreCase)) return true;
         if (raw.Equals("false", StringComparison.OrdinalIgnoreCase)) return false;
         if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double num)) return num;
         return raw.Trim('"');
+    }
+
+    private string cooldownKey(string name, object? target)
+    {
+        if (target == null) return name + "::global";
+        var p = toController(target);
+        if (p != null && p.IsValid) return $"{name}::{p.SteamID}";
+        return $"{name}::{Str(target)}";
+    }
+
+    public double cooldownLeft(string name, object? target)
+    {
+        string key = cooldownKey(name, target);
+        if (!cooldowns.TryGetValue(key, out double expires))
+            return 0;
+        double left = expires - Server.CurrentTime;
+        if (left <= 0)
+        {
+            cooldowns.Remove(key);
+            return 0;
+        }
+        return left;
+    }
+
+    private void setCooldown(string name, object? target, double seconds)
+    {
+        cooldowns[cooldownKey(name, target)] = Server.CurrentTime + Math.Max(0, seconds);
+    }
+
+    private void deleteCooldown(string name, object? target)
+    {
+        cooldowns.Remove(cooldownKey(name, target));
     }
 
     public bool isRegistry(string name) => registryNames.Contains(name);

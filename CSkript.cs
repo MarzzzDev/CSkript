@@ -54,6 +54,7 @@ public sealed class MenuDef
 {
     public string Name = "";
     public string Title = "";
+    public string Source = "";
     public List<MenuOption> Options = new();
 }
 
@@ -67,6 +68,7 @@ public sealed class ScriptContext
     public CommandInfo? Command;
     public CTakeDamageInfo? DamageInfo;
     public ResourceManifest? Manifest;
+    public string Source = "";
     public bool DamageCancelled;
     public bool ChatCancelled;
     public object? ReturnValue;
@@ -77,7 +79,7 @@ public sealed class ScriptContext
 public partial class CSkript : BasePlugin
 {
     public override string ModuleName => "CSkript";
-    public override string ModuleVersion => "2.0.1";
+    public override string ModuleVersion => "2.0.11";
     public override string ModuleAuthor => "Marz";
     public override string ModuleDescription => "A Skript-style scripting engine for CounterStrikeSharp.";
 
@@ -92,13 +94,18 @@ public partial class CSkript : BasePlugin
     private readonly Dictionary<string, Trigger> commandTriggers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Trigger> functionTriggers = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> registeredCommands = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> hookedEvents = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> hookedListeners = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<CsTimer> intervalTimers = new();
     private readonly Dictionary<string, MenuDef> menuDefs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CsTimer> namedTimers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, double> cooldowns = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<ulong> gaggedPlayers = new();
 
     private readonly Dictionary<string, object?> globals = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, object?> mem = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> options = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<string, string>> fileOptions = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly HashSet<string> registryNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Dictionary<nint, RegistryEntry>> registries = new(StringComparer.OrdinalIgnoreCase);
@@ -108,6 +115,7 @@ public partial class CSkript : BasePlugin
     private readonly ScriptContext tickContext = new();
     private readonly Dictionary<Type, (PropertyInfo prop, string key)[]> eventPropsCache = new();
     private CCSGameRulesProxy? cachedGameRules;
+    private FileSystemWatcher? scriptWatcher;
     private bool varsDirty;
     private volatile bool reloadPending;
 
@@ -130,44 +138,10 @@ public partial class CSkript : BasePlugin
         RegisterListener<Listeners.OnTick>(onGameTick);
         RegisterListener<Listeners.OnMapStart>(_ => cachedGameRules = null);
 
-        foreach (var name in eventTriggers.Keys)
-        {
-            if (!EventTypeByName.TryGetValue(name, out var type))
-                continue;
-            var mode = name == "player death" ? HookMode.Pre : HookMode.Post;
-            try
-            {
-                typeof(CSkript).GetMethod(nameof(registerGeneric), BindingFlags.NonPublic | BindingFlags.Instance)!
-                    .MakeGenericMethod(type).Invoke(this, new object[] { mode });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"CSkript failed to hook event '{name}': {ex.Message}");
-            }
-        }
-
-        registerListeners();
-
         AddCommandListener("say", onSayCommand, HookMode.Pre);
         AddCommandListener("say_team", onSayCommand, HookMode.Pre);
 
-        if (startTouchTriggers.Count > 0 && !hooked)
-        {
-            StartTouchDispatcher.Hook(onStartTouchDispatcher, HookMode.Pre);
-            hooked = true;
-        }
-
-        foreach (var trigger in intervalTriggers)
-        {
-            var captured = trigger;
-            AddTimer((float)captured.Interval, () => runTrigger(captured, new ScriptContext()), TimerFlags.REPEAT);
-        }
-
-        foreach (var name in commandTriggers.Keys.ToList())
-            registerScriptCommand(name);
-
-        foreach (var trigger in loadTriggers)
-            runTrigger(trigger, new ScriptContext());
+        syncHooks(true);
 
         AddCommand("css_cskreload", "Reloads all CSkript files", (player, info) =>
         {
@@ -221,6 +195,13 @@ public partial class CSkript : BasePlugin
         foreach (var timer in namedTimers.Values)
             timer.Kill();
         namedTimers.Clear();
+        foreach (var timer in intervalTimers)
+            timer.Kill();
+        intervalTimers.Clear();
+        cooldowns.Clear();
+        hookedEvents.Clear();
+        hookedListeners.Clear();
+        fileOptions.Clear();
 
         tickTriggers.Clear();
         intervalTriggers.Clear();
@@ -239,6 +220,8 @@ public partial class CSkript : BasePlugin
         exprCache.Clear();
         templateCache.Clear();
         cachedGameRules = null;
+        scriptWatcher?.Dispose();
+        scriptWatcher = null;
     }
 
     private HookResult onSayCommand(CCSPlayerController? player, CommandInfo info)
@@ -290,7 +273,7 @@ public partial class CSkript : BasePlugin
         "client put in server", "client authorized", "client voice",
         "hostname changed",
         "entity created", "entity spawned", "entity deleted", "entity parent changed",
-        "chat", "buttons changed",
+        "chat", "buttons changed", "player use",
         "take damage", "player take damage",
         "take damage post", "player take damage post",
         "server pre entity think", "server post entity think",
@@ -416,83 +399,150 @@ public partial class CSkript : BasePlugin
         context.Binds["entity"] = entity != null ? new CBaseEntity(entity.Handle) : null;
     }
 
+    private void syncHooks(bool runLoads)
+    {
+        foreach (var name in eventTriggers.Keys)
+        {
+            if (!EventTypeByName.TryGetValue(name, out var type) || !hookedEvents.Add(name))
+                continue;
+            var mode = name == "player death" ? HookMode.Pre : HookMode.Post;
+            try
+            {
+                typeof(CSkript).GetMethod(nameof(registerGeneric), BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .MakeGenericMethod(type).Invoke(this, new object[] { mode });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"CSkript failed to hook event '{name}': {ex.Message}");
+            }
+        }
+
+        registerListeners();
+
+        if (startTouchTriggers.Count > 0 && !hooked)
+        {
+            StartTouchDispatcher.Hook(onStartTouchDispatcher, HookMode.Pre);
+            hooked = true;
+        }
+
+        foreach (var timer in intervalTimers)
+            timer.Kill();
+        intervalTimers.Clear();
+
+        foreach (var trigger in intervalTriggers)
+        {
+            var captured = trigger;
+            intervalTimers.Add(AddTimer((float)captured.Interval, () => runTrigger(captured, new ScriptContext()), TimerFlags.REPEAT));
+        }
+
+        foreach (var name in commandTriggers.Keys.ToList())
+            registerScriptCommand(name);
+
+        if (runLoads)
+            foreach (var trigger in loadTriggers)
+                runTrigger(trigger, new ScriptContext());
+    }
+
+    private bool hookOnce(string name) => eventTriggers.ContainsKey(name) && hookedListeners.Add(name);
+
     private void registerListeners()
     {
-        if (eventTriggers.ContainsKey("map start"))
+        if (hookOnce("map start"))
             RegisterListener<Listeners.OnMapStart>(map => runListener("map start", c => c.Binds["map name"] = map));
-        if (eventTriggers.ContainsKey("map end"))
+        if (hookOnce("map end"))
             RegisterListener<Listeners.OnMapEnd>(() => runListener("map end"));
-        if (eventTriggers.ContainsKey("client connected"))
+        if (hookOnce("client connected"))
             RegisterListener<Listeners.OnClientConnected>(slot => runListener("client connected", c => bindSlot(c, slot)));
-        if (eventTriggers.ContainsKey("client disconnect"))
+        if (hookOnce("client disconnect"))
             RegisterListener<Listeners.OnClientDisconnect>(slot => runListener("client disconnect", c => bindSlot(c, slot)));
-        if (eventTriggers.ContainsKey("client disconnect post"))
+        if (hookOnce("client disconnect post"))
             RegisterListener<Listeners.OnClientDisconnectPost>(slot => runListener("client disconnect post", c => bindSlot(c, slot)));
-        if (eventTriggers.ContainsKey("client put in server"))
+        if (hookOnce("client put in server"))
             RegisterListener<Listeners.OnClientPutInServer>(slot => runListener("client put in server", c => bindSlot(c, slot)));
-        if (eventTriggers.ContainsKey("client authorized"))
+        if (hookOnce("client authorized"))
             RegisterListener<Listeners.OnClientAuthorized>((slot, steam) => runListener("client authorized", c =>
             {
                 bindSlot(c, slot);
                 c.Binds["steamid"] = steam.SteamId64.ToString();
             }));
-        if (eventTriggers.ContainsKey("client voice"))
+        if (hookOnce("client voice"))
             RegisterListener<Listeners.OnClientVoice>(slot => runListener("client voice", c => bindSlot(c, slot)));
-        if (eventTriggers.ContainsKey("hostname changed"))
+        if (hookOnce("hostname changed"))
             RegisterListener<Listeners.OnHostNameChanged>(h => runListener("hostname changed", c => c.Binds["hostname"] = h));
-        if (eventTriggers.ContainsKey("entity created"))
+        if (hookOnce("entity created"))
             RegisterListener<Listeners.OnEntityCreated>(ent => runListener("entity created", c => bindEntity(c, ent)));
-        if (eventTriggers.ContainsKey("entity spawned"))
+        if (hookOnce("entity spawned"))
             RegisterListener<Listeners.OnEntitySpawned>(ent => runListener("entity spawned", c => bindEntity(c, ent)));
-        if (eventTriggers.ContainsKey("entity deleted"))
+        if (hookOnce("entity deleted"))
             RegisterListener<Listeners.OnEntityDeleted>(ent => runListener("entity deleted", c => bindEntity(c, ent)));
-        if (eventTriggers.ContainsKey("entity parent changed"))
+        if (hookOnce("entity parent changed"))
             RegisterListener<Listeners.OnEntityParentChanged>((ent, parent) => runListener("entity parent changed", c =>
             {
                 bindEntity(c, ent);
                 c.Binds["parent"] = parent != null ? new CBaseEntity(parent.Handle) : null;
             }));
-        if (eventTriggers.ContainsKey("buttons changed"))
-            RegisterListener<Listeners.OnPlayerButtonsChanged>((player, pressed, released) => runListener("buttons changed", c =>
+        if ((eventTriggers.ContainsKey("buttons changed") || eventTriggers.ContainsKey("player use")) && hookedListeners.Add("buttons changed"))
+            RegisterListener<Listeners.OnPlayerButtonsChanged>((player, pressed, released) =>
             {
-                c.Player = player;
-                c.Binds["player"] = player;
-                c.Binds["pressed"] = (double)(ulong)pressed;
-                c.Binds["released"] = (double)(ulong)released;
-            }));
-        if (eventTriggers.ContainsKey("player take damage"))
+                runListener("buttons changed", c =>
+                {
+                    c.Player = player;
+                    c.Binds["player"] = player;
+                    c.Binds["pressed"] = (double)(ulong)pressed;
+                    c.Binds["released"] = (double)(ulong)released;
+                });
+                if ((pressed & PlayerButtons.Use) != 0 && eventTriggers.ContainsKey("player use"))
+                {
+                    object? hitTarget = null;
+                    var hit = aimTraceOf(player, 160f)?.HitEntity();
+                    if (hit != null)
+                    {
+                        var ent = new CBaseEntity(hit.Handle);
+                        hitTarget = ent.IsValid && ent.IsPlayerPawn()
+                            ? (object?)ent.As<CCSPlayerPawn>().Controller.Value?.As<CCSPlayerController>()
+                            : ent;
+                    }
+                    runListener("player use", c =>
+                    {
+                        c.Player = player;
+                        c.Binds["player"] = player;
+                        c.Binds["target"] = hitTarget;
+                    });
+                }
+            });
+        if (hookOnce("player take damage"))
             RegisterListener<Listeners.OnPlayerTakeDamagePre>((pawn, info) => runDamage("player take damage", pawn, null, info, true));
-        if (eventTriggers.ContainsKey("take damage"))
+        if (hookOnce("take damage"))
             RegisterListener<Listeners.OnEntityTakeDamagePre>((entity, info) => runDamage("take damage", null, entity, info, true));
-        if (eventTriggers.ContainsKey("player take damage post"))
+        if (hookOnce("player take damage post"))
             RegisterListener<Listeners.OnPlayerTakeDamagePost>((pawn, info, res) => runDamage("player take damage post", pawn, null, info, false));
-        if (eventTriggers.ContainsKey("take damage post"))
+        if (hookOnce("take damage post"))
             RegisterListener<Listeners.OnEntityTakeDamagePost>((entity, info, res) => runDamage("take damage post", null, entity, info, false));
-        if (eventTriggers.ContainsKey("server pre entity think"))
+        if (hookOnce("server pre entity think"))
             RegisterListener<Listeners.OnServerPreEntityThink>(() => runListener("server pre entity think"));
-        if (eventTriggers.ContainsKey("server post entity think"))
+        if (hookOnce("server post entity think"))
             RegisterListener<Listeners.OnServerPostEntityThink>(() => runListener("server post entity think"));
-        if (eventTriggers.ContainsKey("server pre world update"))
+        if (hookOnce("server pre world update"))
             RegisterListener<Listeners.OnServerPreWorldUpdate>(simulating => runListener("server pre world update", c => c.Binds["simulating"] = simulating));
-        if (eventTriggers.ContainsKey("server hibernation update"))
+        if (hookOnce("server hibernation update"))
             RegisterListener<Listeners.OnServerHibernationUpdate>(hib => runListener("server hibernation update", c => c.Binds["hibernating"] = hib));
-        if (eventTriggers.ContainsKey("server precache resources"))
+        if (hookOnce("server precache resources"))
             RegisterListener<Listeners.OnServerPrecacheResources>(manifest => runListener("server precache resources", c => c.Manifest = manifest));
-        if (eventTriggers.ContainsKey("server pre fatal shutdown"))
+        if (hookOnce("server pre fatal shutdown"))
             RegisterListener<Listeners.OnServerPreFatalShutdown>(() => runListener("server pre fatal shutdown"));
-        if (eventTriggers.ContainsKey("update when not in game"))
+        if (hookOnce("update when not in game"))
             RegisterListener<Listeners.OnUpdateWhenNotInGame>(ft => runListener("update when not in game", c => c.Binds["frame time"] = (double)ft));
-        if (eventTriggers.ContainsKey("con var changed"))
+        if (hookOnce("con var changed"))
             RegisterListener<Listeners.OnConVarChanged>(cvar => runListener("con var changed", c =>
             {
                 c.Binds["convar"] = cvar.Name;
                 c.Binds["value"] = getConVarVal(cvar.Name);
             }));
-        if (eventTriggers.ContainsKey("game server steam api activated"))
+        if (hookOnce("game server steam api activated"))
             RegisterListener<Listeners.OnGameServerSteamAPIActivated>(() => runListener("game server steam api activated"));
-        if (eventTriggers.ContainsKey("game server steam api deactivated"))
+        if (hookOnce("game server steam api deactivated"))
             RegisterListener<Listeners.OnGameServerSteamAPIDeactivated>(() => runListener("game server steam api deactivated"));
-        if (eventTriggers.ContainsKey("metamod all plugins loaded"))
+        if (hookOnce("metamod all plugins loaded"))
             RegisterListener<Listeners.OnMetamodAllPluginsLoaded>(() => runListener("metamod all plugins loaded"));
     }
 
@@ -530,8 +580,7 @@ public partial class CSkript : BasePlugin
     private int reloadAll()
     {
         int count = loadScripts();
-        foreach (var name in commandTriggers.Keys.ToList())
-            registerScriptCommand(name);
+        syncHooks(true);
         return count;
     }
 
@@ -667,7 +716,8 @@ public partial class CSkript : BasePlugin
         if (!registeredCommands.Add(name))
             return;
 
-        AddCommand(name, $"CSkript command {name}", (player, info) =>
+        string cmd = name.StartsWith("css_", StringComparison.OrdinalIgnoreCase) ? name : "css_" + name;
+        AddCommand(cmd, $"CSkript command {name}", (player, info) =>
         {
             if (!commandTriggers.TryGetValue(name, out var trigger))
                 return;
@@ -777,16 +827,17 @@ public partial class CSkript : BasePlugin
     {
         try
         {
-            var watcher = new FileSystemWatcher(scriptsDir, "*")
+            scriptWatcher?.Dispose();
+            scriptWatcher = new FileSystemWatcher(scriptsDir, "*")
             {
                 IncludeSubdirectories = true,
                 EnableRaisingEvents = true,
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size
             };
-            watcher.Changed += (s, e) => { if (isScriptFile(e.FullPath)) reloadPending = true; };
-            watcher.Created += (s, e) => { if (isScriptFile(e.FullPath)) reloadPending = true; };
-            watcher.Deleted += (s, e) => { if (isScriptFile(e.FullPath)) reloadPending = true; };
-            watcher.Renamed += (s, e) => { if (isWatchedScript(e.FullPath) || isWatchedScript(e.OldFullPath)) reloadPending = true; };
+            scriptWatcher.Changed += (s, e) => { if (isScriptFile(e.FullPath)) reloadPending = true; };
+            scriptWatcher.Created += (s, e) => { if (isScriptFile(e.FullPath)) reloadPending = true; };
+            scriptWatcher.Deleted += (s, e) => { if (isScriptFile(e.FullPath)) reloadPending = true; };
+            scriptWatcher.Renamed += (s, e) => { if (isWatchedScript(e.FullPath) || isWatchedScript(e.OldFullPath)) reloadPending = true; };
         }
         catch (Exception ex)
         {

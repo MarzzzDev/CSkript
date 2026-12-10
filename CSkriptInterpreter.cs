@@ -16,6 +16,7 @@ public partial class CSkript
 {
     private void runTrigger(Trigger trigger, ScriptContext context)
     {
+        context.Source = trigger.Source;
         try
         {
             runBlock(trigger.Body, context);
@@ -265,6 +266,66 @@ public partial class CSkript
             return;
         }
 
+        if (subLow.StartsWith("players within ") || subLow.StartsWith("alive players within ") || subLow.StartsWith("entities within "))
+        {
+            bool entitiesMode = subLow.StartsWith("entities within ");
+            bool aliveOnly = subLow.StartsWith("alive players within ");
+            string tail = entitiesMode
+                ? subject.Substring("entities within ".Length)
+                : aliveOnly
+                    ? subject.Substring("alive players within ".Length)
+                    : subject.Substring("players within ".Length);
+            var (radExpr, posExpr) = SplitFirst(tail, " of ");
+            if (posExpr == null)
+            {
+                Console.WriteLine($"CSkript {stmt.Line}: usage: loop [all] [alive] players|entities within <radius> of <pos>");
+                return;
+            }
+            float radius = (float)evalNum(radExpr, context);
+            Vector3 center = ToVec(eval(posExpr, context));
+            object? prevDist = context.Binds.GetValueOrDefault("loop-distance");
+
+            if (entitiesMode)
+            {
+                object? prevE = context.Binds.GetValueOrDefault("loop-entity");
+                foreach (var raw in Utilities.GetAllEntities().ToList())
+                {
+                    if (context.Flow == Flow.Stop) break;
+                    if (!raw.IsValid) continue;
+                    var ent = new CBaseEntity(raw.Handle);
+                    var o = ent.AbsOrigin;
+                    if (o == null) continue;
+                    float dist = Vector3.Distance(center, new Vector3(o.X, o.Y, o.Z));
+                    if (dist > radius) continue;
+                    context.Binds["loop-entity"] = ent;
+                    context.Binds["loop-distance"] = (double)dist;
+                    runBlock(stmt.Children, context);
+                    if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                }
+                context.Binds["loop-entity"] = prevE;
+            }
+            else
+            {
+                object? prevP = context.Binds.GetValueOrDefault("loop-player");
+                foreach (var p in Utilities.GetPlayers())
+                {
+                    if (context.Flow == Flow.Stop) break;
+                    if (!p.IsValid || (aliveOnly && !p.PawnIsAlive)) continue;
+                    var o = p.PlayerPawn?.Value?.AbsOrigin;
+                    if (o == null) continue;
+                    float dist = Vector3.Distance(center, new Vector3(o.X, o.Y, o.Z));
+                    if (dist > radius) continue;
+                    context.Binds["loop-player"] = p;
+                    context.Binds["loop-distance"] = (double)dist;
+                    runBlock(stmt.Children, context);
+                    if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                }
+                context.Binds["loop-player"] = prevP;
+            }
+            context.Binds["loop-distance"] = prevDist;
+            return;
+        }
+
         if (subLow == "alive players" || subLow == "dead players" || subLow == "bots" || subLow == "humans")
         {
             object? prevP = context.Binds.GetValueOrDefault("loop-player");
@@ -358,6 +419,7 @@ public partial class CSkript
             Hurt = context.Hurt,
             Command = context.Command,
             Manifest = context.Manifest,
+            Source = context.Source,
             Depth = context.Depth
         };
     }
@@ -540,6 +602,31 @@ public partial class CSkript
             return;
         }
 
+        if (lowRest.StartsWith("cooldown "))
+        {
+            string body = rest.Trim().Substring("cooldown ".Length);
+            var (headPart, durPart) = SplitFirst(body, " to ");
+            if (durPart == null) throw new Exception("usage: set cooldown \"<name>\" [of <player>] to <duration>");
+            var (nameExpr, targetExpr) = SplitFirst(headPart, " of ");
+            if (targetExpr == null) (nameExpr, targetExpr) = SplitFirst(headPart, " for ");
+            object? target = targetExpr != null ? eval(targetExpr, context) : null;
+            setCooldown(evalStr(nameExpr, context), target, parseDuration(expand(durPart.Trim(), context)));
+            return;
+        }
+
+        if (lowRest.StartsWith("killfeed icon "))
+        {
+            string body = rest.Trim().Substring("killfeed icon ".Length);
+            if (body.ToLower().StartsWith("of ")) body = body.Substring(3).Trim();
+            else if (body.ToLower().StartsWith("for ")) body = body.Substring(4).Trim();
+            var (whoExpr, wpnExpr) = SplitFirst(body, " to ");
+            if (wpnExpr == null) throw new Exception("usage: set killfeed icon of <player> to \"<weapon>\"");
+            var p = toController(eval(whoExpr, context));
+            if (p != null && p.IsValid && p.UserId.HasValue)
+                PendingFakeKills[p.UserId.Value] = (evalStr(wpnExpr, context), false);
+            return;
+        }
+
         if (lowRest.StartsWith("convar "))
         {
             string body = rest.Trim().Substring("convar ".Length);
@@ -646,6 +733,16 @@ public partial class CSkript
     private void doDelete(string rest, ScriptContext context)
     {
         string arg = rest.Trim();
+
+        if (arg.ToLower().StartsWith("cooldown "))
+        {
+            string body = arg.Substring("cooldown ".Length);
+            var (nameExpr, targetExpr) = SplitFirst(body, " of ");
+            if (targetExpr == null) (nameExpr, targetExpr) = SplitFirst(body, " for ");
+            object? target = targetExpr != null ? eval(targetExpr, context) : null;
+            deleteCooldown(evalStr(nameExpr, context), target);
+            return;
+        }
 
         if (arg.ToLower().StartsWith("pending fake kill for "))
         {
@@ -1913,8 +2010,13 @@ public partial class CSkript
         var (beforeVol, volPart) = SplitFirst(body, " volume ");
         if (volPart != null)
         {
-            string sep = " to ";
+            string sep = " on ";
             var (vExpr, tail) = SplitFirst(volPart, sep);
+            if (tail == null)
+            {
+                sep = " to ";
+                (vExpr, tail) = SplitFirst(volPart, sep);
+            }
             if (tail == null)
             {
                 sep = " at ";
@@ -1922,6 +2024,32 @@ public partial class CSkript
             }
             vol = Math.Clamp(evalNum(vExpr, context), 0.01, 1.0);
             body = tail != null ? beforeVol + sep + tail : beforeVol;
+        }
+
+        var (soundOnExpr, onExpr) = SplitFirst(body, " on ");
+        if (onExpr != null)
+        {
+            string pathOn = Str(eval(soundOnExpr, context));
+            var ent = toEntity(eval(onExpr, context));
+            if (ent == null || !ent.IsValid) return;
+            if (!pathOn.StartsWith("sounds/", StringComparison.OrdinalIgnoreCase) && !pathOn.EndsWith(".vsnd", StringComparison.OrdinalIgnoreCase))
+            {
+                var filter = new RecipientFilter(Utilities.GetPlayers().Where(p => p.IsValid).ToArray());
+                ent.EmitSound(pathOn, filter, (float)vol, 1.0f);
+                return;
+            }
+            var eo = ent.AbsOrigin;
+            if (eo == null) return;
+            var epos = new Vector3(eo.X, eo.Y, eo.Z);
+            foreach (var p in Utilities.GetPlayers())
+            {
+                if (!p.IsValid) continue;
+                var o = p.PlayerPawn?.Value?.AbsOrigin;
+                if (o == null) continue;
+                if (Vector3.Distance(epos, new Vector3(o.X, o.Y, o.Z)) <= 2200f)
+                    emitSound(p, pathOn, vol);
+            }
+            return;
         }
 
         var (soundAtExpr, atExpr) = SplitFirst(body, " at ");
@@ -2139,7 +2267,8 @@ public partial class CSkript
             foreach (var opt in def.Options)
             {
                 var body = opt.Body;
-                menu.AddMenuOption(opt.Display, (p, o) => runMenuOption(body, p), false);
+                string src = def.Source;
+                menu.AddMenuOption(opt.Display, (p, o) => runMenuOption(body, p, src), false);
             }
             MenuManager.OpenCenterHtmlMenu(this, player, menu);
         }
@@ -2149,7 +2278,8 @@ public partial class CSkript
             foreach (var opt in def.Options)
             {
                 var body = opt.Body;
-                menu.AddMenuOption(opt.Display, (p, o) => runMenuOption(body, p), false);
+                string src = def.Source;
+                menu.AddMenuOption(opt.Display, (p, o) => runMenuOption(body, p, src), false);
             }
             MenuManager.OpenConsoleMenu(player, menu);
         }
@@ -2159,15 +2289,16 @@ public partial class CSkript
             foreach (var opt in def.Options)
             {
                 var body = opt.Body;
-                menu.AddMenuOption(opt.Display, (p, o) => runMenuOption(body, p), false);
+                string src = def.Source;
+                menu.AddMenuOption(opt.Display, (p, o) => runMenuOption(body, p, src), false);
             }
             MenuManager.OpenChatMenu(player, menu);
         }
     }
 
-    private void runMenuOption(List<Stmt> body, CCSPlayerController player)
+    private void runMenuOption(List<Stmt> body, CCSPlayerController player, string source)
     {
-        var context = new ScriptContext { Player = player };
+        var context = new ScriptContext { Player = player, Source = source };
         context.Binds["player"] = player;
         context.Binds["sender"] = player;
         try

@@ -13,6 +13,7 @@ public partial class CSkript
         functionTriggers.Clear();
         menuDefs.Clear();
         options.Clear();
+        fileOptions.Clear();
         registryNames.Clear();
         registries.Clear();
         exprCache.Clear();
@@ -146,12 +147,18 @@ public partial class CSkript
 
             if (lower == "options")
             {
+                if (!fileOptions.TryGetValue(source, out var scoped))
+                {
+                    scoped = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    fileOptions[source] = scoped;
+                }
                 foreach (var optLine in body)
                 {
                     int colon = optLine.text.IndexOf(':');
                     if (colon < 0) continue;
                     string key = optLine.text.Substring(0, colon).Trim();
                     string value = optLine.text.Substring(colon + 1).Trim();
+                    scoped[key] = value;
                     options[key] = value;
                 }
                 continue;
@@ -223,7 +230,7 @@ public partial class CSkript
 
     private void parseMenuDef(string source, string head, List<(int indent, string text, int number)> body)
     {
-        var def = new MenuDef { Name = stripQuotes(head.Substring("menu ".Length).Trim()) };
+        var def = new MenuDef { Name = stripQuotes(head.Substring("menu ".Length).Trim()), Source = source };
 
         int baseIndent = body.Count > 0 ? body[0].indent : 0;
         int i = 0;

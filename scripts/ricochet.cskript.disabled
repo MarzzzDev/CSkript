@@ -1,0 +1,377 @@
+options:
+    perm: "@css/generic"
+    orb_model: "models/props/de_inferno/hr_i/missile/missile_02.vmdl"
+    fire_fx: "particles/burning_fx/barrel_burning_engine_fire.vpcf"
+    trail_fx: "particles/burning_fx/barrel_burning_trail.vpcf"
+    shock_fx: "particles/explosions_fx/bumpmine_detonate.vpcf"
+    smoke_fx: "particles/burning_fx/barrel_burning_engine_smoke.vpcf"
+    parry_sfx: "sounds/weapons/c4/c4_beep2.vsnd"
+    whiff_sfx: "sounds/weapons/c4/c4_click.vsnd"
+    dash_sfx: "sounds/weapons/hegrenade/grenade_throw.vsnd"
+    boom_close: "sounds/weapons/hegrenade/hegrenade_detonate_02.vsnd"
+    boom_far: "sounds/weapons/hegrenade/hegrenade_distant_detonate_01.vsnd"
+    win_sfx: "sounds/ui/panorama/round_report_round_won_01.vsnd"
+
+on server precache resources:
+    precache "{@orb_model}"
+    precache "{@fire_fx}"
+    precache "{@trail_fx}"
+    precache "{@shock_fx}"
+    precache "{@smoke_fx}"
+
+on load:
+    if {rc_speed} is not set then set {rc_speed} to 520
+    if {rc_ramp} is not set then set {rc_ramp} to 125
+    if {rc_turn} is not set then set {rc_turn} to 4.5
+    if {rc_whiff_cd} is not set then set {rc_whiff_cd} to 1.5
+    set {-rc_tick} to 0
+    set {-rc_gen} to 0
+
+function "clear_orb":
+    if {-rc_ent} is set and valid then remove {-rc_ent}
+    if {-rc_fire} is set and valid then remove {-rc_fire}
+    if {-rc_trail} is set and valid then remove {-rc_trail}
+    if {-rc_target} is set and valid then:
+        color {-rc_target} to 255 255 255 255
+        set {-rc_target}'s clan to ""
+    delete {-rc_ent}
+    delete {-rc_fire}
+    delete {-rc_trail}
+    delete {-rc_target}
+    delete {-rc_pos}
+    delete {-rc_dir}
+    delete {-rc_slow_until}
+    clear {-rc_win::*}
+
+function "prep_players":
+    loop all alive players:
+        strip weapons from loop-player
+        give named item "weapon_knife" to loop-player
+        set loop-player's speed to 1.12
+        color loop-player to 255 255 255 255
+        set loop-player's clan to ""
+        delete cooldown "rc_parry" of loop-player
+        delete cooldown "rc_skill" of loop-player
+
+function "pick_next_target":
+    set {_exclude} to arg 1
+    set {_origin} to arg 2
+    set {_best} to null
+    set {_best_d} to 99999
+    loop all alive players:
+        if loop-player's origin is not set then continue
+        if {_exclude} is set and valid and loop-player's slot is {_exclude}'s slot then continue
+        set {_d} to distance between {_origin} and loop-player's origin
+        if {_d} < {_best_d} then:
+            set {_best_d} to {_d}
+            set {_best} to loop-player
+    if {_best} is not set and {_exclude} is set and valid and alive then return {_exclude}
+    return {_best}
+
+function "set_orb_target":
+    set {_new} to arg 1
+    if {-rc_target} is set and valid then:
+        color {-rc_target} to 255 255 255 255
+        set {-rc_target}'s clan to ""
+    set {-rc_target} to {_new}
+    if {_new} is set and valid then:
+        color {_new} to 255 40 40 255
+        set {_new}'s clan to "[TARGET]"
+        send center alert "on you - click to parry" to {_new}
+
+function "spawn_orb":
+    call "clear_orb"
+    set {_target} to random alive player
+    if {_target} is not valid or {_target}'s origin is not set then stop
+
+    set {_tpos} to {_target}'s origin
+    set {_fwd} to forward vector of {_target}
+    set {_spawn} to {_tpos} + ({_fwd} * 440) + vector(0, 0, 115)
+    set {_dir} to normalized vector({_tpos}'s x - {_spawn}'s x, {_tpos}'s y - {_spawn}'s y, ({_tpos}'s z + 42) - {_spawn}'s z)
+    set {_raw} to angle from {_spawn} to ({_spawn} + ({_dir} * 100))
+    set {_ang} to angle(0, {_raw}'s yaw - 90, 0 - {_raw}'s pitch)
+
+    spawn prop "{@orb_model}" at {_spawn}
+    set {_ent} to last spawned
+    if {_ent} is not valid then stop
+
+    color {_ent} to 255 255 255 255
+    teleport {_ent} to {_spawn} with angles {_ang} and velocity null
+
+    set {_fxpos} to {_spawn} + vector(0, 0, 14)
+    spawn particle "{@fire_fx}" at {_fxpos} for 120 seconds
+    set {_fire} to last spawned
+    parent {_fire} to {_ent}
+    spawn particle "{@trail_fx}" at {_fxpos} for 120 seconds
+    set {_trail} to last spawned
+    parent {_trail} to {_ent}
+
+    set {-rc_ent} to {_ent}
+    set {-rc_fire} to {_fire}
+    set {-rc_trail} to {_trail}
+    set {-rc_pos} to {_spawn}
+    set {-rc_dir} to {_dir}
+    set {-rc_speed} to {rc_speed}
+    set {-rc_parries} to 0
+    set {-rc_grace} to server time + 0.35
+    call "set_orb_target" with {_target}
+    broadcast " %red%[Ricochet]%white% targeting %gold%%{_target}'s name%"
+
+function "complete_parry":
+    set {_p} to arg 1
+    if {_p} is not valid or {-rc_ent} is not set or {-rc_pos} is not set then stop
+
+    delete cooldown "rc_parry" of {_p}
+    delete {-rc_win::%{_p}'s steamid%}
+    add 1 to {-rc_parries}
+    set {-rc_speed} to min({-rc_speed} + {rc_ramp}, 2400)
+    set {-rc_dir} to forward vector of {_p}
+    set {-rc_grace} to server time + 0.28
+
+    if {-rc_parries} >= 8 then:
+        color {-rc_ent} to 210 60 255 255
+        scale {-rc_ent} to 1.35
+    else if {-rc_parries} >= 5 then:
+        color {-rc_ent} to 255 45 40 255
+        scale {-rc_ent} to 1.18
+    else if {-rc_parries} >= 2 then:
+        color {-rc_ent} to 255 190 45 255
+
+    spawn particle "{@shock_fx}" at {-rc_pos} for 0.6 seconds
+    play sound "{@parry_sfx}" to all
+    shake {_p} amplitude 7 for 0.2 seconds
+    set {_next} to call "pick_next_target" with {_p}, {-rc_pos}
+    call "set_orb_target" with {_next}
+    broadcast " %gold%[Ricochet]%white% %{_p}'s name% parried %grey%(x%{-rc_parries}%, %round({-rc_speed})%)"
+
+function "try_parry":
+    set {_p} to arg 1
+    if {-rc_active} is not set or {_p} is not valid or dead then stop
+    if cooldown "rc_parry" of {_p} is active then stop
+
+    set {_eye} to eye position of {_p}
+    set {_range} to max(320, {-rc_speed} * 0.32)
+
+    if {-rc_ent} is set and {-rc_pos} is set and {-rc_target} is valid and {-rc_target}'s slot is {_p}'s slot and distance between {_eye} and {-rc_pos} <= {_range} then:
+        call "complete_parry" with {_p}
+        stop
+
+    set {-rc_win::%{_p}'s steamid%} to server time + 0.24
+    set cooldown "rc_parry" of {_p} to {rc_whiff_cd} seconds
+    after 0.25 seconds:
+        if {-rc_win::%{_p}'s steamid%} is set then:
+            delete {-rc_win::%{_p}'s steamid%}
+            if {_p} is valid and alive and cooldown "rc_parry" of {_p} is active then:
+                play sound "{@whiff_sfx}" to {_p}
+                fade {_p} color 255 40 40 50 for 0.18 seconds
+                send center alert "missed (%{rc_whiff_cd}%s cd)" to {_p}
+
+function "use_skill":
+    set {_p} to arg 1
+    if {-rc_active} is not set or {_p} is not valid or dead then stop
+    if cooldown "rc_skill" of {_p} is active then:
+        send chat " %grey%[Ricochet] cd %ceil(cooldown "rc_skill" of {_p})%s" to {_p}
+        stop
+
+    set {_ab} to {-rc_ab::%{_p}'s steamid%} if {-rc_ab::%{_p}'s steamid%} is set else "dash"
+    set {_fwd} to forward vector of {_p}
+
+    if {_ab} is "dash" then:
+        set cooldown "rc_skill" of {_p} to 4 seconds
+        set {_p}'s velocity to vector({_fwd}'s x * 640, {_fwd}'s y * 640, 210)
+        if {_p}'s origin is set then spawn particle "{@smoke_fx}" at {_p}'s origin for 1 seconds
+        play sound "{@dash_sfx}" to {_p}
+    else if {_ab} is "jump" then:
+        set cooldown "rc_skill" of {_p} to 5 seconds
+        set {_p}'s velocity to vector({_fwd}'s x * 280, {_fwd}'s y * 280, 540)
+        if {_p}'s origin is set then spawn particle "{@shock_fx}" at {_p}'s origin for 0.8 seconds
+        play sound "{@dash_sfx}" to {_p}
+    else if {_ab} is "blink" then:
+        set cooldown "rc_skill" of {_p} to 6 seconds
+        set {_eye} to eye position of {_p}
+        set {_tr} to trace from {_eye} to {_eye} + ({_fwd} * 320)
+        set {_dest} to {_tr}'s end - ({_fwd} * 28) if ({_tr} is set and {_tr}'s hit is true) else {_eye} + ({_fwd} * 300)
+        if {_p}'s origin is set then spawn particle "{@shock_fx}" at {_p}'s origin for 0.6 seconds
+        teleport {_p} to {_dest} with angles null and velocity vector(0, 0, 80)
+        spawn particle "{@shock_fx}" at {_dest} for 0.6 seconds
+        play sound "{@dash_sfx}" to {_p}
+    else if {_ab} is "slow" then:
+        set cooldown "rc_skill" of {_p} to 8 seconds
+        set {-rc_slow_until} to server time + 1.5
+        if {-rc_pos} is set then spawn particle "{@shock_fx}" at {-rc_pos} for 1 seconds
+        broadcast " %lightblue%[Ricochet]%white% %{_p}'s name% slowed the orb"
+
+command "ricochet":
+    if sender does not have permission "{@perm}" then stop
+    add 1 to {-rc_gen}
+    if {-rc_active} is set then:
+        delete {-rc_active}
+        call "clear_orb"
+        loop all players:
+            if loop-player is valid then set loop-player's speed to 1.0
+        broadcast " %red%[Ricochet]%white% off"
+        stop
+    if alive count < 1 then:
+        send chat " %red%[Ricochet]%white% nobody alive" to sender
+        stop
+    set {-rc_active} to true
+    call "prep_players"
+    broadcast " %red%[Ricochet]%white% live - click to parry, E for skill (!skill)"
+    call "spawn_orb"
+
+command "skill":
+    if sender is not valid then stop
+    open menu "rc_skills" for sender
+
+menu "rc_skills":
+    title: "Skills (E)"
+    option "Dash (4s)":
+        set {-rc_ab::%player's steamid%} to "dash"
+        send chat " %lightblue%[Ricochet]%white% skill: dash" to player
+    option "Jump (5s)":
+        set {-rc_ab::%player's steamid%} to "jump"
+        send chat " %lightblue%[Ricochet]%white% skill: jump" to player
+    option "Blink (6s)":
+        set {-rc_ab::%player's steamid%} to "blink"
+        send chat " %lightblue%[Ricochet]%white% skill: blink" to player
+    option "Slow (8s)":
+        set {-rc_ab::%player's steamid%} to "slow"
+        send chat " %lightblue%[Ricochet]%white% skill: slow" to player
+
+command "rc":
+    if sender does not have permission "{@perm}" then stop
+    open menu "rc_config" for sender
+
+menu "rc_config":
+    title: "Ricochet Config"
+    option "Toggle Mode":
+        add 1 to {-rc_gen}
+        if {-rc_active} is set then:
+            delete {-rc_active}
+            call "clear_orb"
+            broadcast " %red%[Ricochet]%white% off"
+        else:
+            set {-rc_active} to true
+            call "prep_players"
+            call "spawn_orb"
+    option "Speed +100":
+        set {rc_speed} to {rc_speed} + 100
+        send chat " %red%[Ricochet]%white% speed %{rc_speed}%" to player
+    option "Speed -100":
+        set {rc_speed} to max({rc_speed} - 100, 300)
+        send chat " %red%[Ricochet]%white% speed %{rc_speed}%" to player
+    option "Whiff CD +0.25s":
+        set {rc_whiff_cd} to {rc_whiff_cd} + 0.25
+        send chat " %red%[Ricochet]%white% whiff cd %{rc_whiff_cd}%s" to player
+    option "Whiff CD -0.25s":
+        set {rc_whiff_cd} to max({rc_whiff_cd} - 0.25, 0.75)
+        send chat " %red%[Ricochet]%white% whiff cd %{rc_whiff_cd}%s" to player
+    option "Turn +1":
+        set {rc_turn} to {rc_turn} + 1
+        send chat " %red%[Ricochet]%white% turn %{rc_turn}%" to player
+
+on buttons changed:
+    if {-rc_active} is not set or player is not valid or dead then stop
+    if player is holding attack or holding attack2 then call "try_parry" with player
+
+on player use:
+    if {-rc_active} is set then call "use_skill" with player
+
+on player take damage:
+    if {-rc_active} is set and {-rc_killing} is not set then cancel damage
+
+on round start:
+    if {-rc_active} is set then:
+        add 1 to {-rc_gen}
+        set {_g} to {-rc_gen}
+        call "clear_orb"
+        after 2 seconds:
+            if {-rc_active} is set and {-rc_gen} = {_g} then:
+                call "prep_players"
+                call "spawn_orb"
+
+every tick:
+    if {-rc_active} is not set or {-rc_ent} is not set or freeze period or game paused then stop
+    if {-rc_ent} is not valid then:
+        call "clear_orb"
+        stop
+
+    set {-rc_tick} to {-rc_tick} + 1
+    set {_dt} to tick interval
+    set {_pos} to {-rc_pos}
+    set {_dir} to {-rc_dir}
+    set {_target} to {-rc_target}
+
+    if {_target} is not valid or dead then:
+        set {_newt} to random alive player
+        if {_newt} is not valid then:
+            call "clear_orb"
+            stop
+        call "set_orb_target" with {_newt}
+        set {_target} to {_newt}
+
+    if server time >= {-rc_grace} and {_target}'s origin is set then:
+        set {_tpos} to {_target}'s origin
+        set {_want} to normalized vector({_tpos}'s x - {_pos}'s x, {_tpos}'s y - {_pos}'s y, ({_tpos}'s z + 42) - {_pos}'s z)
+        set {_blend} to clamp({rc_turn} * {_dt}, 0.03, 0.38)
+        set {_steer} to lerp({_dir}, {_want}, {_blend})
+        set {_dir} to normalized vector({_steer}'s x, {_steer}'s y, {_steer}'s z)
+
+    set {_spd} to {-rc_speed} * 0.45 if ({-rc_slow_until} is set and server time < {-rc_slow_until}) else {-rc_speed}
+    set {_next} to {_pos} + ({_dir} * ({_spd} * {_dt}))
+
+    set {_tr} to trace from {_pos} to {_next}
+    if {_tr} is set and {_tr}'s hit is true then:
+        set {_dir} to reflect {_dir} across {_tr}'s normal
+        set {_dir} to normalized vector({_dir}'s x, {_dir}'s y, {_dir}'s z)
+        set {_next} to {_tr}'s end + ({_dir} * 14)
+
+    set {-rc_pos} to {_next}
+    set {-rc_dir} to {_dir}
+    set {_raw} to angle from {_pos} to ({_pos} + ({_dir} * 100))
+    set {_ang} to angle(0, {_raw}'s yaw - 90, 0 - {_raw}'s pitch)
+    teleport {-rc_ent} to {_next} with angles {_ang} and velocity null
+
+    if {_target}'s origin is set then:
+        set {_w} to {-rc_win::%{_target}'s steamid%}
+        set {_prange} to max(320, {-rc_speed} * 0.32)
+        if {_w} is set and server time <= {_w} and distance between (eye position of {_target}) and {_next} <= {_prange} then:
+            call "complete_parry" with {_target}
+            stop
+
+    if ({-rc_tick} mod 10) = 0 then:
+        set {_disp_spd} to round({_spd})
+        draw text "x%{-rc_parries}%  %{_disp_spd}%" at {_next} + vector(0, 0, 32) size 28 color 255 215 90 for 0.2 seconds
+        broadcast center "target: %{_target}'s name% | x%{-rc_parries}% | %{_disp_spd}%"
+
+    if server time >= {-rc_grace} and {_target}'s origin is set then:
+        if distance between ({_target}'s origin + vector(0, 0, 36)) and {_next} <= 48 then:
+            explode at {_next} damage 0 radius 0
+            spawn particle "{@shock_fx}" at {_next} for 2 seconds
+            loop all players:
+                if loop-player is not valid or loop-player's origin is not set then continue
+                if distance between loop-player's origin and {_next} < 800 then play sound "{@boom_close}" to loop-player
+                else play sound "{@boom_far}" to loop-player
+            loop alive players within 450 of {_next}:
+                shake loop-player amplitude 16 for 1 seconds
+
+            broadcast center alert "%{_target}'s name% is out (x%{-rc_parries}%)"
+            broadcast " %red%[Ricochet]%white% %{_target}'s name% got hit %grey%(x%{-rc_parries}%, %round({-rc_speed})%)"
+            call "clear_orb"
+            set {-rc_killing} to true
+            kill {_target}
+            delete {-rc_killing}
+
+            add 1 to {-rc_gen}
+            set {_g} to {-rc_gen}
+            after 2.5 seconds:
+                if {-rc_active} is set and {-rc_gen} = {_g} then:
+                    if alive count <= 1 then:
+                        set {_w} to random alive player
+                        if {_w} is valid then:
+                            broadcast center alert "%{_w}'s name% wins"
+                            play sound "{@win_sfx}" to all
+                        delete {-rc_active}
+                    else:
+                        call "spawn_orb"
+            stop
