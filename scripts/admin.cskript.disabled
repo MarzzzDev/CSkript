@@ -2,8 +2,7 @@ options:
     perm: "@css/generic"
 
 command "admin":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     open html menu "admin_panel" for sender
 
 menu "admin_panel":
@@ -30,10 +29,9 @@ menu "admin_panel":
         unpause match
 
 command "freeze":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg-string
-    if {_t} is not valid:
+    if {_t} is not valid then:
         send chat " %red%[Admin]%white% player not found" to sender
         stop
     freeze {_t}
@@ -41,23 +39,17 @@ command "freeze":
     broadcast " %lightblue%[Admin]%white% %{_t}'s name% was frozen"
 
 command "unfreeze":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg-string
-    if {_t} is not valid:
-        stop
+    if {_t} is not valid then stop
     unfreeze {_t}
     color {_t} to 255 255 255 255
     broadcast " %lightblue%[Admin]%white% %{_t}'s name% was unfrozen"
 
 command "noclip":
-    if sender does not have permission "{@perm}":
-        stop
-    set {_t} to sender
-    if arg-count >= 2:
-        set {_t} to player named arg-string
-    if {_t} is not valid:
-        stop
+    if sender does not have permission "{@perm}" then stop
+    set {_t} to player named arg-string if arg-count >= 2 else sender
+    if {_t} is not valid then stop
     if {-nc::%{_t}'s steamid%} is set:
         delete {-nc::%{_t}'s steamid%}
         unnoclip {_t}
@@ -68,85 +60,65 @@ command "noclip":
         send chat " %green%[Admin]%white% noclip on for %{_t}'s name%" to sender
 
 command "slap":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg 1
-    if {_t} is not valid:
-        stop
-    set {_dmg} to 5
-    if arg-count >= 3:
-        set {_dmg} to number(arg 2)
+    if {_t} is not valid then stop
+    set {_dmg} to number(arg 2) if arg-count >= 3 else 5
     slap {_t} for {_dmg} damage with force 450
     shake {_t} amplitude 12 for 1 seconds
 
 command "bury":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg-string
-    if {_t} is valid:
-        bury {_t} by 40
+    if {_t} is valid then bury {_t} by 40
 
 command "unbury":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg-string
-    if {_t} is valid:
-        unbury {_t} by 40
+    if {_t} is valid then unbury {_t} by 40
 
 command "blind":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg 1
-    if {_t} is not valid:
-        stop
-    set {_sec} to 4
-    if arg-count >= 3:
-        set {_sec} to number(arg 2)
+    if {_t} is not valid then stop
+    set {_sec} to number(arg 2) if arg-count >= 3 else 4
     blind {_t} for {_sec} seconds
 
 command "mute":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg-string
-    if {_t} is valid:
+    if {_t} is valid then:
         mute {_t}
         send chat " %red%[Admin]%white% muted %{_t}'s name%" to sender
 
 command "unmute":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg-string
-    if {_t} is valid:
+    if {_t} is valid then:
         unmute {_t}
         send chat " %green%[Admin]%white% unmuted %{_t}'s name%" to sender
 
 command "gag":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg-string
-    if {_t} is valid:
+    if {_t} is valid then:
         gag {_t}
         send chat " %red%[Admin]%white% gagged %{_t}'s name%" to sender
 
 command "ungag":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     set {_t} to player named arg-string
-    if {_t} is valid:
+    if {_t} is valid then:
         ungag {_t}
         send chat " %green%[Admin]%white% ungagged %{_t}'s name%" to sender
 
 command "scale":
-    if sender does not have permission "{@perm}":
-        stop
-    if arg-count < 2:
-        stop
+    if sender does not have permission "{@perm}" or arg-count < 2 then stop
     scale sender to number(arg 1)
     send chat " %green%[Admin]%white% scale set to %arg 1%" to sender
 
 command "invis":
-    if sender does not have permission "{@perm}":
-        stop
+    if sender does not have permission "{@perm}" then stop
     if {-inv::%sender's steamid%} is set:
         delete {-inv::%sender's steamid%}
         show sender
@@ -157,10 +129,7 @@ command "invis":
         send chat " %grey%[Admin]%white% invisible" to sender
 
 command "cvar":
-    if sender does not have permission "@css/root":
-        stop
-    if arg-count < 2:
-        stop
+    if sender does not have permission "@css/root" or arg-count < 2 then stop
     if arg-count < 3:
         send chat " %gold%%arg 1%%white% = %convar arg 1%" to sender
     else:

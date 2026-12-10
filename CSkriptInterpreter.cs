@@ -55,33 +55,22 @@ public partial class CSkript
             {
                 case StmtKind.If:
                 {
-                    bool hit = false;
-                    if (evalBool(s.Text, context))
+                    if (evalBool(s.Cond, s.Text, context))
                     {
                         runBlock(s.Children, context);
-                        hit = true;
                     }
-
-                    int j = i + 1;
-                    while (j < stmts.Count && (stmts[j].Kind == StmtKind.ElseIf || stmts[j].Kind == StmtKind.Else))
+                    else if (s.ElseBranches != null)
                     {
-                        var branch = stmts[j];
-                        if (!hit && context.Flow == Flow.Normal)
+                        for (int j = 0; j < s.ElseBranches.Count; j++)
                         {
-                            if (branch.Kind == StmtKind.ElseIf && evalBool(branch.Text, context))
+                            var branch = s.ElseBranches[j];
+                            if (branch.Kind == StmtKind.Else || evalBool(branch.Cond, branch.Text, context))
                             {
                                 runBlock(branch.Children, context);
-                                hit = true;
-                            }
-                            else if (branch.Kind == StmtKind.Else)
-                            {
-                                runBlock(branch.Children, context);
-                                hit = true;
+                                break;
                             }
                         }
-                        j++;
                     }
-                    i = j - 1;
                     break;
                 }
 
@@ -96,7 +85,7 @@ public partial class CSkript
                 case StmtKind.While:
                 {
                     int guard = 0;
-                    while (context.Flow == Flow.Normal && guard++ < 10000 && evalBool(s.Text, context))
+                    while (context.Flow == Flow.Normal && guard++ < 10000 && evalBool(s.Cond, s.Text, context))
                     {
                         runBlock(s.Children, context);
                         if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
@@ -144,7 +133,7 @@ public partial class CSkript
                 {
                     var snap = snapshotContext(context);
                     var body = s.Children;
-                    int tick = ToInt(eval(s.Text, context));
+                    int tick = ToInt(s.Cond != null ? s.Cond.Eval(this, context) : eval(s.Text, context));
                     Server.RunOnTick(tick, () =>
                     {
                         try
@@ -163,8 +152,7 @@ public partial class CSkript
                 {
                     var snap = snapshotContext(context);
                     var body = s.Children;
-                    double delay = double.TryParse(s.Text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) ? d : 0;
-                    AddTimer((float)delay, () =>
+                    AddTimer((float)s.Delay, () =>
                     {
                         try
                         {
@@ -376,10 +364,9 @@ public partial class CSkript
 
     private void runLeaf(Stmt stmt, ScriptContext context)
     {
-        string line = stmt.Text.Trim();
-        int sp = line.IndexOf(' ');
-        string verb = (sp < 0 ? line : line.Substring(0, sp)).ToLower();
-        string rest = sp < 0 ? "" : line.Substring(sp + 1).Trim();
+        string verb = stmt.Verb;
+        string rest = stmt.Rest;
+        string line = stmt.Text;
 
         switch (verb)
         {
@@ -1775,7 +1762,8 @@ public partial class CSkript
             parentEnt = toEntity(eval(onExpr, context));
             if (parentEnt == null || !parentEnt.IsValid || parentEnt.AbsOrigin == null)
                 return;
-            at = new Vector3(parentEnt.AbsOrigin.X, parentEnt.AbsOrigin.Y, parentEnt.AbsOrigin.Z + 32f);
+            float zOff = parentEnt.IsPlayerPawn() ? 32f : 0f;
+            at = new Vector3(parentEnt.AbsOrigin.X, parentEnt.AbsOrigin.Y, parentEnt.AbsOrigin.Z + zOff);
         }
         else
         {
@@ -1947,9 +1935,10 @@ public partial class CSkript
                 var o = p.PlayerPawn?.Value?.AbsOrigin;
                 if (o == null) continue;
                 float dist = Vector3.Distance(at, new Vector3(o.X, o.Y, o.Z));
-                if (dist <= 1000f)
+                if (dist <= 2200f)
                 {
-                    double scaled = Math.Clamp(vol * (1.0 - dist / 1000.0), 0.03, 1.0);
+                    double factor = 1.0 - (dist / 2200.0);
+                    double scaled = Math.Clamp(vol * factor * factor, 0.04, 1.0);
                     emitSound(p, pathAt, scaled);
                 }
             }
@@ -1980,8 +1969,7 @@ public partial class CSkript
             return;
         if (path.StartsWith("sounds/", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".vsnd", StringComparison.OrdinalIgnoreCase))
         {
-            string v = Math.Clamp(volume, 0.01, 1.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-            player.ExecuteClientCommand($"playvol {path} {v}");
+            player.ExecuteClientCommand($"play {path}");
             return;
         }
         var pawn = player.PlayerPawn?.Value;

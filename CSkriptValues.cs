@@ -79,90 +79,17 @@ public struct Ang
 
 public partial class CSkript
 {
-    public object? eval(string expr, ScriptContext ctx) => new Expr(this, ctx, expr).Run();
+    public object? eval(string expr, ScriptContext ctx) => compileExpr(expr).Eval(this, ctx);
     private string evalStr(string expr, ScriptContext ctx) => Str(eval(expr, ctx));
     private double evalNum(string expr, ScriptContext ctx) => Num(eval(expr, ctx));
     private bool evalBool(string expr, ScriptContext ctx) => Bool(eval(expr, ctx));
+    private bool evalBool(ExprNode? node, string fallback, ScriptContext ctx) => Bool(node != null ? node.Eval(this, ctx) : eval(fallback, ctx));
 
     public string expand(string s, ScriptContext ctx)
     {
         if (s.IndexOf('%') < 0 && s.IndexOf('{') < 0)
             return s;
-
-        var sb = new StringBuilder();
-        int i = 0;
-        while (i < s.Length)
-        {
-            char c = s[i];
-            if (c == '%')
-            {
-                if (i + 1 < s.Length && s[i + 1] == '%')
-                {
-                    sb.Append('%');
-                    i += 2;
-                    continue;
-                }
-                int end = i + 1;
-                while (end < s.Length && s[end] != '%')
-                    end++;
-                if (end >= s.Length)
-                {
-                    sb.Append(c);
-                    i++;
-                    continue;
-                }
-                string inner = s.Substring(i + 1, end - i - 1);
-                try
-                {
-                    sb.Append(Str(new Expr(this, ctx, inner).Run()));
-                }
-                catch
-                {
-                    sb.Append("<err>");
-                }
-                i = end + 1;
-                continue;
-            }
-            if (c == '{')
-            {
-                int depth = 1;
-                int end = i + 1;
-                while (end < s.Length && depth > 0)
-                {
-                    if (s[end] == '{')
-                    {
-                        depth++;
-                    }
-                    else if (s[end] == '}')
-                    {
-                        depth--;
-                        if (depth == 0)
-                            break;
-                    }
-                    end++;
-                }
-                if (end >= s.Length)
-                {
-                    sb.Append(c);
-                    i++;
-                    continue;
-                }
-                string inner = s.Substring(i, end - i + 1);
-                try
-                {
-                    sb.Append(Str(new Expr(this, ctx, inner).Run()));
-                }
-                catch
-                {
-                    sb.Append("<err>");
-                }
-                i = end + 1;
-                continue;
-            }
-            sb.Append(c);
-            i++;
-        }
-        return sb.ToString();
+        return Str(compileTemplate(s).Eval(this, ctx));
     }
 
     public static string Str(object? v)
@@ -692,7 +619,7 @@ public partial class CSkript
     public double engineTime() => Server.EngineTime;
     public double frameTime() => Server.FrameTime;
 
-    public object? getPropertyChain(object? target, List<string> words)
+    public object? getPropertyChain(object? target, IReadOnlyList<string> words)
     {
         object? cur = target;
         int idx = 0;
@@ -722,11 +649,15 @@ public partial class CSkript
         return cur;
     }
 
-    private static object? ResolveRegistryField(RegistryEntry entry, List<string> words, int idx, out int taken)
+    private static object? ResolveRegistryField(RegistryEntry entry, IReadOnlyList<string> words, int idx, out int taken)
     {
         for (int len = Math.Min(3, words.Count - idx); len >= 1; len--)
         {
-            string key = string.Join(" ", words.GetRange(idx, len));
+            string key = len == 1
+                ? words[idx]
+                : len == 2
+                    ? words[idx] + " " + words[idx + 1]
+                    : words[idx] + " " + words[idx + 1] + " " + words[idx + 2];
             if (entry.Fields.TryGetValue(key, out var val))
             {
                 taken = len;
@@ -1386,7 +1317,9 @@ public partial class CSkript
 
     private CCSGameRules? gameRules()
     {
-        return Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault()?.GameRules;
+        if (cachedGameRules == null || !cachedGameRules.IsValid)
+            cachedGameRules = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault();
+        return cachedGameRules?.GameRules;
     }
 
     public bool gameBool(string which)

@@ -10,7 +10,9 @@ this doc is everything you need to start writing stuff. if something's missing o
 
 ## install / building
 
-grab the latest dll/zip from releases and drop `CSkript/` into `game/csgo/addons/counterstrikesharp/plugins/` so you end up with `plugins/CSkript/CSkript.dll` and `plugins/CSkript/scripts/*.cskript`.
+grab the latest dll/zip from releases and drop `CSkript/` into `game/csgo/addons/counterstrikesharp/plugins/` so you end up with `plugins/CSkript/CSkript.dll` and `plugins/CSkript/scripts/*.cskript.disabled`.
+
+included scripts ship with `.disabled` at the end by default so nothing runs unexpectedly on a fresh install. rename a file to strip `.disabled` (or toggle it in-game via `!cskript`) to enable it.
 
 if you'd rather build it yourself (needs .NET 10 sdk, built against CounterStrikeSharp 1.0.381):
 
@@ -246,7 +248,29 @@ words you can use after `is` / `is not`: `valid`, `set`, `null`, `true`, `false`
 
 buttons for `is holding`: `attack`, `attack2`, `jump`, `duck`, `use`, `reload`, `speed`, `forward`, `back`, `left`, `right`, `score`, `inspect`.
 
-normal comparisons `> < >= <= = !=` work, chain with `and` / `or` / `not`, and there's a ternary: `set {_x} to 5 if player is alive else 0`.
+normal comparisons `> < >= <= = !=` work, chain with `and` / `or` / `not` (or `&&` / `||`) with short-circuit evaluation, and there's a ternary: `set {_x} to 5 if player is alive else 0`.
+
+instead of nesting a big tree of `if` statements, you can combine conditions, share a subject (`is valid and connected and alive`), and use `then` (block or one-liner):
+
+```
+# shared-subject chaining (evaluates the subject once & short-circuits)
+if loop-player is valid and connected and alive then:
+    heal loop-player by 5
+
+if player is valid and in air and holding jump then
+    send chat " mid-air!" to player
+
+# compound conditions with optional then / colon
+if attacker is set and valid and victim is set and attacker's team is not victim's team then:
+    heal attacker by 10
+
+# inline one-liners
+if sender is not valid or dead then stop
+else if sender's health < 50 then heal sender by 25
+else send chat " full hp" to sender
+```
+
+expressions are compiled once into an AST and cached on load, and `and`/`or`/ternary all short-circuit, so multi-condition checks in `every tick:` stay fast without re-parsing strings every frame.
 
 ---
 
@@ -526,10 +550,11 @@ every 3 seconds:
 
 ## included scripts
 
-check `scripts/` for bigger working examples:
-- [scripts/lifesteal.cskript](scripts/lifesteal.cskript) - full lifesteal gamemode (health drain, max hp, multiplier, round carry-over, hud)
-- [scripts/knife.cskript](scripts/knife.cskript) - charge-up spinning throwing knives with ray/capsule hit detection and fake killfeed icons
-- [scripts/admin.cskript](scripts/admin.cskript) - admin commands & menu (`!admin`, `!freeze`, `!noclip`, `!slap`, `!bury`, `!blind`, `!mute`, `!gag`, `!scale`, `!invis`, `!cvar`)
+all bundled scripts in `scripts/` end in `.cskript.disabled` by default (remove `.disabled` to enable, or toggle in-game with `!cskript`):
+- [scripts/rpg.cskript.disabled](scripts/rpg.cskript.disabled) - custom RPG-7 rocket launcher (`!rpg`) showcasing weapon VData, model/tint, precache, particles, SFX, gravity arc, and TF2-style rocket jumping
+- [scripts/lifesteal.cskript.disabled](scripts/lifesteal.cskript.disabled) - full lifesteal gamemode (health drain, max hp, multiplier, round carry-over, hud)
+- [scripts/knife.cskript.disabled](scripts/knife.cskript.disabled) - charge-up spinning throwing knives with ray/capsule hit detection and fake killfeed icons
+- [scripts/admin.cskript.disabled](scripts/admin.cskript.disabled) - admin commands & menu (`!admin`, `!freeze`, `!noclip`, `!slap`, `!bury`, `!blind`, `!mute`, `!gag`, `!scale`, `!invis`, `!cvar`)
 
 ---
 

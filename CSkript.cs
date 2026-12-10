@@ -25,7 +25,12 @@ public sealed class Stmt
 {
     public StmtKind Kind = StmtKind.Leaf;
     public string Text = "";
+    public string Verb = "";
+    public string Rest = "";
+    public ExprNode? Cond;
+    public double Delay;
     public List<Stmt> Children = new();
+    public List<Stmt>? ElseBranches;
     public int Line;
 }
 
@@ -72,7 +77,7 @@ public sealed class ScriptContext
 public partial class CSkript : BasePlugin
 {
     public override string ModuleName => "CSkript";
-    public override string ModuleVersion => "2.0.0";
+    public override string ModuleVersion => "2.0.1";
     public override string ModuleAuthor => "Marz";
     public override string ModuleDescription => "A Skript-style scripting engine for CounterStrikeSharp.";
 
@@ -100,6 +105,9 @@ public partial class CSkript : BasePlugin
     public static readonly Dictionary<int, (string Weapon, bool InAir)> PendingFakeKills = new();
 
     private readonly Random rng = new();
+    private readonly ScriptContext tickContext = new();
+    private readonly Dictionary<Type, (PropertyInfo prop, string key)[]> eventPropsCache = new();
+    private CCSGameRulesProxy? cachedGameRules;
     private bool varsDirty;
     private volatile bool reloadPending;
 
@@ -120,6 +128,7 @@ public partial class CSkript : BasePlugin
         loadScripts();
 
         RegisterListener<Listeners.OnTick>(onGameTick);
+        RegisterListener<Listeners.OnMapStart>(_ => cachedGameRules = null);
 
         foreach (var name in eventTriggers.Keys)
         {
@@ -170,7 +179,7 @@ public partial class CSkript : BasePlugin
         {
             if (player == null || !player.IsValid)
             {
-                info.ReplyToCommand($"CSkript {scriptFileCount()} script(s), {allTriggers().Count()} trigger(s), {functionTriggers.Count} function(s) loaded.");
+                info.ReplyToCommand($"CSkript v{ModuleVersion}: {scriptFileCount()} active, {disabledFileCount()} disabled, {allTriggers().Count()} trigger(s), {functionTriggers.Count} function(s).");
                 return;
             }
             if (!AdminManager.PlayerHasPermissions(player, "@css/root"))
@@ -227,6 +236,9 @@ public partial class CSkript : BasePlugin
         registries.Clear();
         registryNames.Clear();
         PendingFakeKills.Clear();
+        exprCache.Clear();
+        templateCache.Clear();
+        cachedGameRules = null;
     }
 
     private HookResult onSayCommand(CCSPlayerController? player, CommandInfo info)
@@ -325,14 +337,29 @@ public partial class CSkript : BasePlugin
         return HookResult.Continue;
     }
 
+    private (PropertyInfo prop, string key)[] getEventProps(Type type)
+    {
+        if (eventPropsCache.TryGetValue(type, out var cached))
+            return cached;
+
+        var raw = type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+        var built = new (PropertyInfo prop, string key)[raw.Length];
+        for (int i = 0; i < raw.Length; i++)
+            built[i] = (raw[i], spacedLower(raw[i].Name));
+        eventPropsCache[type] = built;
+        return built;
+    }
+
     private ScriptContext buildEventcontext(GameEvent e)
     {
         var context = new ScriptContext();
         if (e is EventPlayerDeath death) context.Death = death;
         if (e is EventPlayerHurt hurt) context.Hurt = hurt;
 
-        foreach (var prop in e.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+        var props = getEventProps(e.GetType());
+        for (int i = 0; i < props.Length; i++)
         {
+            var (prop, key) = props[i];
             object? val;
             try
             {
@@ -356,7 +383,6 @@ public partial class CSkript : BasePlugin
                 continue;
             }
 
-            string key = spacedLower(prop.Name);
             if (val is CCSPlayerController pc) context.Binds[key] = pc;
             else if (val is bool b) context.Binds[key] = b;
             else if (val is string s) context.Binds[key] = s;
@@ -509,10 +535,29 @@ public partial class CSkript : BasePlugin
         return count;
     }
 
-    private int scriptFileCount()
+    private static bool isScriptFile(string path) => path.EndsWith(".cskript", StringComparison.OrdinalIgnoreCase);
+    private static bool isDisabledScriptFile(string path) => path.EndsWith(".cskript.disabled", StringComparison.OrdinalIgnoreCase);
+
+    private IEnumerable<string> activeScriptFiles()
     {
-        return Directory.Exists(scriptsDir) ? Directory.GetFiles(scriptsDir, "*.cskript", SearchOption.AllDirectories).Length : 0;
+        if (!Directory.Exists(scriptsDir))
+            yield break;
+        foreach (var file in Directory.EnumerateFiles(scriptsDir, "*.cskript", SearchOption.AllDirectories))
+            if (isScriptFile(file))
+                yield return file;
     }
+
+    private IEnumerable<string> disabledScriptFiles()
+    {
+        if (!Directory.Exists(scriptsDir))
+            yield break;
+        foreach (var file in Directory.EnumerateFiles(scriptsDir, "*.cskript.disabled", SearchOption.AllDirectories))
+            if (isDisabledScriptFile(file))
+                yield return file;
+    }
+
+    private int scriptFileCount() => activeScriptFiles().Count();
+    private int disabledFileCount() => disabledScriptFiles().Count();
 
     private IEnumerable<Trigger> allTriggers()
     {
@@ -529,43 +574,91 @@ public partial class CSkript : BasePlugin
     private void openControlPanel(CCSPlayerController player)
     {
         var menu = new CenterHtmlMenu($"<font color='#66ccff'>CSkript</font> <font color='#888888'>v{ModuleVersion}</font>", this);
-        menu.AddMenuOption($"View loaded scripts ({scriptFileCount()} files, {allTriggers().Count()} triggers)", (p, o) => showLoadedScripts(p), false);
+        menu.AddMenuOption($"View scripts ({scriptFileCount()} active, {disabledFileCount()} disabled)", (p, o) => showLoadedScripts(p), false);
         menu.AddMenuOption("Reload all scripts", (p, o) =>
         {
             int count = reloadAll();
             p.PrintToChat($" {ChatColors.Green}[CSkript]{ChatColors.White} reloaded everything -> {ChatColors.Green}{count}{ChatColors.White} trigger(s)");
         }, false);
         menu.AddMenuOption("Reload one script", (p, o) => openReloadMenu(p), false);
+        menu.AddMenuOption("Enable / Disable scripts", (p, o) => openToggleMenu(p), false);
         MenuManager.OpenCenterHtmlMenu(this, player, menu);
     }
 
     private void showLoadedScripts(CCSPlayerController player)
     {
         var counts = allTriggers().GroupBy(t => t.Source).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
-        player.PrintToChat($" {ChatColors.LightBlue}[CSkript]{ChatColors.White} loaded scripts:");
+        player.PrintToChat($" {ChatColors.LightBlue}[CSkript]{ChatColors.White} scripts:");
         if (!Directory.Exists(scriptsDir))
             return;
-        foreach (var file in Directory.GetFiles(scriptsDir, "*.cskript", SearchOption.AllDirectories))
+        foreach (var file in activeScriptFiles())
         {
             string name = Path.GetFileName(file);
             int c = counts.TryGetValue(name, out var n) ? n : 0;
             player.PrintToChat($"   {ChatColors.Gold}{name} {ChatColors.Grey}- {ChatColors.Green}{c}{ChatColors.Grey} trigger(s)");
+        }
+        foreach (var file in disabledScriptFiles())
+        {
+            string name = Path.GetFileName(file);
+            player.PrintToChat($"   {ChatColors.Grey}{name} (disabled)");
         }
     }
 
     private void openReloadMenu(CCSPlayerController player)
     {
         var menu = new CenterHtmlMenu("<font color='#66ccff'>Reload a script</font>", this);
-        if (Directory.Exists(scriptsDir))
-            foreach (var file in Directory.GetFiles(scriptsDir, "*.cskript", SearchOption.AllDirectories))
+        foreach (var file in activeScriptFiles())
+        {
+            string name = Path.GetFileName(file);
+            menu.AddMenuOption(name, (p, o) =>
             {
-                string name = Path.GetFileName(file);
-                menu.AddMenuOption(name, (p, o) =>
+                int count = reloadAll();
+                p.PrintToChat($" {ChatColors.Green}[CSkript]{ChatColors.White} reloaded {ChatColors.Gold}{name}{ChatColors.White} -> {ChatColors.Green}{count}{ChatColors.White} trigger(s)");
+            }, false);
+        }
+        MenuManager.OpenCenterHtmlMenu(this, player, menu);
+    }
+
+    private void openToggleMenu(CCSPlayerController player)
+    {
+        var menu = new CenterHtmlMenu("<font color='#66ccff'>Enable / Disable scripts</font>", this);
+        foreach (var file in activeScriptFiles())
+        {
+            string path = file;
+            string name = Path.GetFileName(file);
+            menu.AddMenuOption($"[ON] {name}", (p, o) =>
+            {
+                try
                 {
+                    File.Move(path, path + ".disabled");
                     int count = reloadAll();
-                    p.PrintToChat($" {ChatColors.Green}[CSkript]{ChatColors.White} reloaded {ChatColors.Gold}{name}{ChatColors.White} -> {ChatColors.Green}{count}{ChatColors.White} trigger(s)");
-                }, false);
-            }
+                    p.PrintToChat($" {ChatColors.Red}[CSkript]{ChatColors.White} disabled {ChatColors.Gold}{name}{ChatColors.White} -> {ChatColors.Green}{count}{ChatColors.White} trigger(s)");
+                }
+                catch (Exception ex)
+                {
+                    p.PrintToChat($" {ChatColors.Red}[CSkript]{ChatColors.White} failed: {ex.Message}");
+                }
+            }, false);
+        }
+        foreach (var file in disabledScriptFiles())
+        {
+            string path = file;
+            string name = Path.GetFileName(file);
+            menu.AddMenuOption($"[OFF] {name}", (p, o) =>
+            {
+                try
+                {
+                    string enabledPath = path.Substring(0, path.Length - ".disabled".Length);
+                    File.Move(path, enabledPath);
+                    int count = reloadAll();
+                    p.PrintToChat($" {ChatColors.Green}[CSkript]{ChatColors.White} enabled {ChatColors.Gold}{Path.GetFileName(enabledPath)}{ChatColors.White} -> {ChatColors.Green}{count}{ChatColors.White} trigger(s)");
+                }
+                catch (Exception ex)
+                {
+                    p.PrintToChat($" {ChatColors.Red}[CSkript]{ChatColors.White} failed: {ex.Message}");
+                }
+            }, false);
+        }
         MenuManager.OpenCenterHtmlMenu(this, player, menu);
     }
 
@@ -639,8 +732,23 @@ public partial class CSkript : BasePlugin
 
     private void onGameTick()
     {
-        foreach (var trigger in tickTriggers)
-            runTrigger(trigger, new ScriptContext());
+        for (int i = 0; i < tickTriggers.Count; i++)
+        {
+            tickContext.Locals.Clear();
+            tickContext.Binds.Clear();
+            tickContext.Player = null;
+            tickContext.Death = null;
+            tickContext.Hurt = null;
+            tickContext.Command = null;
+            tickContext.DamageInfo = null;
+            tickContext.Manifest = null;
+            tickContext.DamageCancelled = false;
+            tickContext.ChatCancelled = false;
+            tickContext.ReturnValue = null;
+            tickContext.Flow = Flow.Normal;
+            tickContext.Depth = 0;
+            runTrigger(tickTriggers[i], tickContext);
+        }
     }
 
     private HookResult onStartTouchDispatcher(DynamicHook hook)
@@ -659,20 +767,26 @@ public partial class CSkript : BasePlugin
         return HookResult.Continue;
     }
 
+    private static bool isWatchedScript(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        return isScriptFile(path) || isDisabledScriptFile(path);
+    }
+
     private void setupWatcher()
     {
         try
         {
-            var watcher = new FileSystemWatcher(scriptsDir, "*.cskript")
+            var watcher = new FileSystemWatcher(scriptsDir, "*")
             {
                 IncludeSubdirectories = true,
                 EnableRaisingEvents = true,
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size
             };
-            watcher.Changed += (s, e) => reloadPending = true;
-            watcher.Created += (s, e) => reloadPending = true;
-            watcher.Deleted += (s, e) => reloadPending = true;
-            watcher.Renamed += (s, e) => reloadPending = true;
+            watcher.Changed += (s, e) => { if (isScriptFile(e.FullPath)) reloadPending = true; };
+            watcher.Created += (s, e) => { if (isScriptFile(e.FullPath)) reloadPending = true; };
+            watcher.Deleted += (s, e) => { if (isScriptFile(e.FullPath)) reloadPending = true; };
+            watcher.Renamed += (s, e) => { if (isWatchedScript(e.FullPath) || isWatchedScript(e.OldFullPath)) reloadPending = true; };
         }
         catch (Exception ex)
         {

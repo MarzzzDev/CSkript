@@ -1,0 +1,194 @@
+options:
+    launcher_model: "weapons/models/m249/weapon_mach_m249.vmdl"
+    rocket_model: "models/props/de_inferno/hr_i/missile/missile_02.vmdl"
+    fire_fx: "particles/burning_fx/barrel_burning_engine_fire.vpcf"
+    trail_fx: "particles/burning_fx/barrel_burning_trail.vpcf"
+    muzzle_fx: "particles/burning_fx/barrel_burning_engine_smoke.vpcf"
+    shock_fx: "particles/explosions_fx/bumpmine_detonate.vpcf"
+    draw_sfx: "sounds/weapons/c4/c4_draw.vsnd"
+    fire_sfx: "sounds/weapons/hegrenade/grenade_throw.vsnd"
+    travel_sfx: "sounds/weapons/molotov/fire_idle_loop_1.vsnd"
+    boom_close_sfx: "sounds/weapons/hegrenade/hegrenade_detonate_02.vsnd"
+    boom_far_sfx: "sounds/weapons/hegrenade/hegrenade_distant_detonate_01.vsnd"
+    rocket_speed: 1100
+    rocket_gravity: 220
+    cooldown: 1.4
+    blast_damage: 112
+    blast_radius: 260
+    blast_knockback: 550
+    rj_radius: 195
+    rj_force: 520
+    max_flight: 4.5
+
+on load:
+    set {-rpg_tick} to 0
+
+on server precache resources:
+    precache "{@launcher_model}"
+    precache "{@rocket_model}"
+    precache "{@fire_fx}"
+    precache "{@trail_fx}"
+    precache "{@muzzle_fx}"
+    precache "{@shock_fx}"
+
+on disconnect:
+    delete {-has_rpg::%player's steamid%}
+    delete {-rpg_cd::%player's steamid%}
+
+on player death:
+    if victim is set and valid then:
+        delete {-has_rpg::%victim's steamid%}
+        delete {-rpg_cd::%victim's steamid%}
+
+on round start:
+    clear {-has_rpg::*}
+    clear {-rpg_cd::*}
+
+command "rpg":
+    if sender is not valid or dead then stop
+
+    remove weapon "weapon_m249" from sender
+    give named item "weapon_m249" to sender
+    set {-has_rpg::%sender's steamid%} to true
+    delete {-rpg_cd::%sender's steamid%}
+
+    on next frame:
+        if sender is not valid or dead then stop
+        equip "weapon_m249" for sender
+        loop all weapons of sender:
+            if loop-weapon's designer name contains "m249" then:
+                color loop-weapon to 90 110 65 255
+                set loop-weapon's max clip to 1
+                set loop-weapon's clip to 1
+                set loop-weapon's max reserve to 6
+                set loop-weapon's reserve to 6
+                set loop-weapon's weapon damage to 0
+                set loop-weapon's bullets to 1
+                set loop-weapon's cycle time to {@cooldown}
+                set loop-weapon's weapon speed to 200
+                set loop-weapon's is full auto to false
+
+        play sound "{@draw_sfx}" to sender
+        send chat " %gold%[RPG]%white% equipped" to sender
+
+on weapon fire:
+    if player is not valid or dead then stop
+    if {-has_rpg::%player's steamid%} is not set or weapon does not contain "m249" then stop
+    if {-rpg_cd::%player's steamid%} is set and server time < {-rpg_cd::%player's steamid%} then stop
+    set {-rpg_cd::%player's steamid%} to server time + {@cooldown}
+    if player's active weapon is set then set player's active weapon's next primary attack to tick count + round({@cooldown} / tick interval)
+
+    set {_eye} to eye position of player
+    set {_dir} to forward vector of player
+    set {_spawn} to {_eye} + ({_dir} * 52)
+    set {_vel} to {_dir} * {@rocket_speed}
+    set {_raw_ang} to angle from {_eye} to ({_eye} + ({_dir} * 500))
+    set {_ang} to angle(0, {_raw_ang}'s yaw - 90, 0 - {_raw_ang}'s pitch)
+
+    spawn particle "{@muzzle_fx}" at {_spawn} for 1.5 seconds
+    loop all players:
+        if loop-player is valid and loop-player's origin is set and distance between loop-player's origin and {_eye} < 900 then play sound "{@fire_sfx}" to loop-player
+
+    spawn prop "{@rocket_model}" at {_spawn}
+    set {_rocket} to last spawned
+    if {_rocket} is not valid then stop
+
+    color {_rocket} to 110 130 75 255
+    teleport {_rocket} to {_spawn} with angles {_ang} and velocity null
+
+    set {_fx_pos} to {_spawn} + vector(0, 0, 14)
+    spawn particle "{@fire_fx}" at {_fx_pos} for {@max_flight} seconds
+    set {_fire} to last spawned
+    parent {_fire} to {_rocket}
+    spawn particle "{@trail_fx}" at {_fx_pos} for {@max_flight} seconds
+    set {_trail} to last spawned
+    parent {_trail} to {_rocket}
+
+    register active rocket with handle {_rocket}'s handle, owner player, pos {_spawn}, vel {_vel}, start {_spawn}, fire {_fire}, trail {_trail}, and born server time
+
+every tick:
+    if count of active rockets <= 0 then stop
+
+    set {-rpg_tick} to {-rpg_tick} + 1
+    set {_dt} to tick interval
+    clear {_done::*}
+
+    loop all active rockets:
+        set {_h} to loop-rocket's handle
+        set {_ent} to entity from handle {_h}
+        set {_pos} to loop-rocket's pos
+        set {_vel} to loop-rocket's vel - vector(0, 0, {@rocket_gravity} * {_dt})
+        set {_owner} to loop-rocket's owner
+        set {_next} to {_pos} + ({_vel} * {_dt})
+
+        set {_tr} to trace from {_pos} to {_next}
+        set {_expired} to true if (server time - loop-rocket's born) >= {@max_flight} else false
+        set {_direct} to false
+        loop all alive players:
+            if loop-player's origin is set and {_owner} is valid and loop-player's slot is not {_owner}'s slot and distance between (loop-player's origin + vector(0, 0, 36)) and {_next} < 44 then set {_direct} to true
+
+        if {_ent} is not valid or {_expired} is true or {_direct} is true or ({_tr} is set and {_tr}'s hit is true) then:
+            set {_boom_pos} to {_tr}'s end if ({_tr} is set and {_tr}'s hit is true) else {_pos}
+            explode at {_boom_pos} damage 0 radius 0
+            spawn particle "{@shock_fx}" at {_boom_pos} for 2 seconds
+
+            loop all players:
+                if loop-player is not valid or loop-player's origin is not set then continue
+                if distance between loop-player's origin and {_boom_pos} < 750 then play sound "{@boom_close_sfx}" to loop-player
+                else play sound "{@boom_far_sfx}" to loop-player
+
+            set {_flight} to distance between loop-rocket's start and {_boom_pos}
+            set {_range_mult} to clamp(1.0 - (0.45 * ({_flight} / 1200)), 0.55, 1.0)
+
+            if {_owner} is valid and alive and {_owner}'s origin is set then:
+                set {_oz} to 24 if {_owner} is ducking else 36
+                set {_ocenter} to {_owner}'s origin + vector(0, 0, {_oz})
+                set {_odist} to distance between {_boom_pos} and {_ocenter}
+                if {_odist} < {@rj_radius} then:
+                    set {_rj_fall} to clamp(1.0 - (0.5 * ({_odist} / {@rj_radius})), 0.45, 1.0)
+                    set {_dx} to {_ocenter}'s x - {_boom_pos}'s x
+                    set {_dy} to {_ocenter}'s y - {_boom_pos}'s y
+                    set {_dz} to max(({_ocenter}'s z - {_boom_pos}'s z) + 28, 18)
+                    set {_jdir} to normalized vector({_dx}, {_dy}, {_dz})
+                    set {_mult} to 1.0
+                    if {_owner} is in air then set {_mult} to {_mult} * 1.45
+                    if {_owner} is ducking then set {_mult} to {_mult} * 1.25
+                    push {_owner} with ({_jdir} * ({@rj_force} * {_rj_fall} * {_mult}))
+
+                    set {_self_base} to 28 if {_owner} is in air else 40
+                    set {_self_dmg} to round({_self_base} * {_rj_fall})
+                    if {_owner}'s health <= {_self_dmg} then kill {_owner}
+                    else set {_owner}'s health to {_owner}'s health - {_self_dmg}
+
+            loop all alive players:
+                if loop-player's origin is not set then continue
+                set {_pcenter} to loop-player's origin + vector(0, 0, 36)
+                set {_pdist} to distance between {_boom_pos} and {_pcenter}
+                if {_pdist} < 550 then shake loop-player amplitude 12 for 0.8 seconds
+                if {_pdist} > {@blast_radius} then continue
+                if {_owner} is valid and (loop-player's slot is {_owner}'s slot or loop-player's team is {_owner}'s team) then continue
+
+                set {_pfall} to clamp(1.0 - (0.5 * ({_pdist} / {@blast_radius})), 0.35, 1.0)
+                set {_edmg} to round({@blast_damage} * {_range_mult} * {_pfall})
+                if {_edmg} > 0 and {_owner} is valid then deal schema take damage {_edmg} from {_owner} to loop-player
+                set {_kdir} to normalized vector({_pcenter}'s x - {_boom_pos}'s x, {_pcenter}'s y - {_boom_pos}'s y, max(({_pcenter}'s z - {_boom_pos}'s z) + 24, 16))
+                push loop-player with ({_kdir} * ({@blast_knockback} * {_pfall}))
+
+            if {_ent} is valid then remove {_ent}
+            if loop-rocket's fire is valid then remove loop-rocket's fire
+            if loop-rocket's trail is valid then remove loop-rocket's trail
+            add {_h} to {_done::*}
+        else:
+            set {_raw_ang} to angle from {_pos} to {_next}
+            set {_ang} to angle(0, {_raw_ang}'s yaw - 90, 0 - {_raw_ang}'s pitch)
+            teleport {_ent} to {_next} with angles {_ang} and velocity null
+
+            if ({-rpg_tick} mod 10) = 0 then:
+                loop all players:
+                    if loop-player is valid and loop-player's origin is set and distance between loop-player's origin and {_next} < 650 then play sound "{@travel_sfx}" to loop-player
+
+            register active rocket with handle {_h}, owner {_owner}, pos {_next}, vel {_vel}, start loop-rocket's start, fire loop-rocket's fire, trail loop-rocket's trail, and born loop-rocket's born
+
+    if count of {_done::*} > 0 then:
+        loop {_done::*}:
+            unregister active rocket with handle loop-value

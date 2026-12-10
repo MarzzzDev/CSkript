@@ -15,10 +15,13 @@ public partial class CSkript
         options.Clear();
         registryNames.Clear();
         registries.Clear();
+        exprCache.Clear();
+        templateCache.Clear();
 
         int total = 0;
+        var loadedFiles = new List<(string file, string text)>();
 
-        foreach (var file in Directory.EnumerateFiles(scriptsDir, "*.cskript", SearchOption.AllDirectories))
+        foreach (var file in activeScriptFiles())
         {
             string text;
             try
@@ -32,7 +35,11 @@ public partial class CSkript
             }
 
             scanRegistries(text);
+            loadedFiles.Add((file, text));
+        }
 
+        foreach (var (file, text) in loadedFiles)
+        {
             List<Trigger> triggers;
             try
             {
@@ -67,7 +74,8 @@ public partial class CSkript
             }
         }
 
-        Console.WriteLine($"[{ModuleName}] loaded {total} trigger(s).");
+        int disabled = disabledFileCount();
+        Console.WriteLine($"[{ModuleName}] loaded {total} trigger(s) from {loadedFiles.Count} script(s) ({disabled} disabled).");
         return total;
     }
 
@@ -276,6 +284,50 @@ public partial class CSkript
         return value;
     }
 
+    private static string stripTrailingThen(string cond)
+    {
+        if (cond.Length > 5 && cond.EndsWith(" then", StringComparison.OrdinalIgnoreCase))
+            return cond.Substring(0, cond.Length - 5).TrimEnd();
+        return cond;
+    }
+
+    private static Stmt makeLeaf(string body, int line)
+    {
+        string trimmed = body.Trim();
+        int sp = trimmed.IndexOf(' ');
+        string verb = (sp < 0 ? trimmed : trimmed.Substring(0, sp)).ToLower();
+        string rest = sp < 0 ? "" : trimmed.Substring(sp + 1).Trim();
+        return new Stmt { Kind = StmtKind.Leaf, Text = trimmed, Verb = verb, Rest = rest, Line = line };
+    }
+
+    private Stmt makeInlineStmt(string action, int line)
+    {
+        string trimmed = action.Trim();
+        if (trimmed.StartsWith("if ", StringComparison.OrdinalIgnoreCase))
+        {
+            var (cond, inner) = SplitFirst(trimmed.Substring(3), " then ");
+            if (inner != null && inner.Length > 0)
+            {
+                var nested = new Stmt { Kind = StmtKind.If, Text = cond, Cond = compileExpr(cond), Line = line };
+                nested.Children.Add(makeInlineStmt(inner, line));
+                return nested;
+            }
+        }
+        return makeLeaf(trimmed, line);
+    }
+
+    private void attachBranch(List<Stmt> result, Stmt branch, string source)
+    {
+        if (result.Count > 0 && result[^1].Kind == StmtKind.If)
+        {
+            var owner = result[^1];
+            owner.ElseBranches ??= new List<Stmt>();
+            owner.ElseBranches.Add(branch);
+            return;
+        }
+        Console.WriteLine($"[{ModuleName}] {source}:{branch.Line}: '{branch.Kind}' without matching 'if'");
+    }
+
     private List<Stmt> parseBlock(string source, List<(int indent, string text, int number)> lines, ref int i, int indent)
     {
         var result = new List<Stmt>();
@@ -301,12 +353,14 @@ public partial class CSkript
                 if (headerLower.StartsWith("if "))
                 {
                     stmt.Kind = StmtKind.If;
-                    stmt.Text = headerText.Substring(3).Trim();
+                    stmt.Text = stripTrailingThen(headerText.Substring(3).Trim());
+                    stmt.Cond = compileExpr(stmt.Text);
                 }
                 else if (headerLower.StartsWith("else if "))
                 {
                     stmt.Kind = StmtKind.ElseIf;
-                    stmt.Text = headerText.Substring(8).Trim();
+                    stmt.Text = stripTrailingThen(headerText.Substring(8).Trim());
+                    stmt.Cond = compileExpr(stmt.Text);
                 }
                 else if (headerLower == "else")
                 {
@@ -321,6 +375,7 @@ public partial class CSkript
                 {
                     stmt.Kind = StmtKind.While;
                     stmt.Text = headerText.Substring(6).Trim();
+                    stmt.Cond = compileExpr(stmt.Text);
                 }
                 else if (headerLower == "on next frame")
                 {
@@ -334,11 +389,12 @@ public partial class CSkript
                 {
                     stmt.Kind = StmtKind.RunOnTick;
                     stmt.Text = headerText.Substring("run on tick ".Length).Trim();
+                    stmt.Cond = compileExpr(stmt.Text);
                 }
                 else if (headerLower.StartsWith("after "))
                 {
                     stmt.Kind = StmtKind.After;
-                    stmt.Text = parseDuration(headerLower.Substring("after ".Length).Trim()).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    stmt.Delay = parseDuration(headerLower.Substring("after ".Length).Trim());
                 }
                 else if (headerLower.StartsWith("start timer "))
                 {
@@ -351,16 +407,80 @@ public partial class CSkript
                     continue;
                 }
 
-                int childIndent = i < lines.Count ? lines[i].indent : indent + 1;
-                if (childIndent > indent)
-                    stmt.Children = parseBlock(source, lines, ref i, childIndent);
+                if (i < lines.Count && lines[i].indent > indent)
+                    stmt.Children = parseBlock(source, lines, ref i, lines[i].indent);
 
-                result.Add(stmt);
+                if (stmt.Kind == StmtKind.ElseIf || stmt.Kind == StmtKind.Else)
+                    attachBranch(result, stmt, source);
+                else
+                    result.Add(stmt);
+                continue;
             }
-            else
+
+            string bodyLower = body.ToLower();
+
+            if (bodyLower.StartsWith("if "))
             {
-                result.Add(new Stmt { Kind = StmtKind.Leaf, Text = body, Line = line.number });
+                if (bodyLower.EndsWith(" then"))
+                {
+                    string cond = body.Substring(3, body.Length - 3 - 5).Trim();
+                    var stmt = new Stmt { Kind = StmtKind.If, Text = cond, Cond = compileExpr(cond), Line = line.number };
+                    if (i < lines.Count && lines[i].indent > indent)
+                        stmt.Children = parseBlock(source, lines, ref i, lines[i].indent);
+                    result.Add(stmt);
+                    continue;
+                }
+
+                var (condInline, action) = SplitFirst(body.Substring(3), " then ");
+                if (action != null && action.Length > 0)
+                {
+                    var stmt = new Stmt { Kind = StmtKind.If, Text = condInline, Cond = compileExpr(condInline), Line = line.number };
+                    stmt.Children.Add(makeInlineStmt(action, line.number));
+                    result.Add(stmt);
+                    continue;
+                }
             }
+            else if (bodyLower.StartsWith("else if "))
+            {
+                if (bodyLower.EndsWith(" then"))
+                {
+                    string cond = body.Substring(8, body.Length - 8 - 5).Trim();
+                    var stmt = new Stmt { Kind = StmtKind.ElseIf, Text = cond, Cond = compileExpr(cond), Line = line.number };
+                    if (i < lines.Count && lines[i].indent > indent)
+                        stmt.Children = parseBlock(source, lines, ref i, lines[i].indent);
+                    attachBranch(result, stmt, source);
+                    continue;
+                }
+
+                var (condInline, action) = SplitFirst(body.Substring(8), " then ");
+                if (action != null && action.Length > 0)
+                {
+                    var stmt = new Stmt { Kind = StmtKind.ElseIf, Text = condInline, Cond = compileExpr(condInline), Line = line.number };
+                    stmt.Children.Add(makeInlineStmt(action, line.number));
+                    attachBranch(result, stmt, source);
+                    continue;
+                }
+            }
+            else if (bodyLower == "else" && i < lines.Count && lines[i].indent > indent)
+            {
+                var stmt = new Stmt { Kind = StmtKind.Else, Line = line.number };
+                stmt.Children = parseBlock(source, lines, ref i, lines[i].indent);
+                attachBranch(result, stmt, source);
+                continue;
+            }
+            else if (bodyLower.StartsWith("else "))
+            {
+                string action = body.Substring(5).Trim();
+                if (action.Length > 0)
+                {
+                    var stmt = new Stmt { Kind = StmtKind.Else, Line = line.number };
+                    stmt.Children.Add(makeInlineStmt(action, line.number));
+                    attachBranch(result, stmt, source);
+                    continue;
+                }
+            }
+
+            result.Add(makeLeaf(body, line.number));
         }
 
         return result;

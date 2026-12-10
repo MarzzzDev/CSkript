@@ -1,0 +1,250 @@
+on load:
+    if {maxhealth} is not set then set {maxhealth} to max int
+    if {healthdrain} is not set then set {healthdrain} to 1
+    if {keephealth} is not set then set {keephealth} to 0
+    if {hud_attacker} is not set then set {hud_attacker} to 0
+    if {hud_victim} is not set then set {hud_victim} to 0
+    if {multiplier} is not set then set {multiplier} to 1
+
+on player hurt:
+    if attacker is not set or not valid or victim is not set then stop
+    if victim's team is attacker's team or {-targeted::%attacker's steamid%} is not set then stop
+    set {_pawn} to attacker's pawn
+    if {_pawn} is not set then stop
+
+    set {_dmg} to round(dmg health * {multiplier})
+    set {_new} to {_pawn}'s health + {_dmg}
+    if {_new} <= {maxhealth} then:
+        set attacker's health to {_new}
+        if {hud_attacker} is 1 then:
+            set {-msgtimer::%attacker's slot%} to 1
+            set {-dmgmsg::%attacker's slot%} to "<font size='32' color='#fc4040'>[LifeSteal]</font><br><font size='28'><font color='#b82000'>+%{_dmg}%</font> <font color='#dadada'>HP Gained</font></font>"
+        if {hud_victim} is 1 then:
+            set {-msgtimer::%victim's slot%} to 1
+            set {-dmgmsg::%victim's slot%} to "<font size='32' color='#fc4040'>[LifeSteal]</font><br><font size='28'><font color='#b82000'>-%dmg health%</font> <font color='#dadada'>HP Lost</font></font>"
+    else:
+        set attacker's health to {maxhealth}
+        if {hud_attacker} is 1 then:
+            set {-msgtimer::%attacker's slot%} to 1
+            set {-dmgmsg::%attacker's slot%} to "<font size='32' color='#fc4040'>[LifeSteal]</font><br><font size='28'><font color='#b82000'>MAXIMUM</font> <font color='#dadada'>HP Reached</font></font>"
+
+every tick:
+    loop all players:
+        if loop-player is not valid or dead then continue
+        set {_slot} to loop-player's slot
+        if {-msgtimer::%{_slot}%} is set and {-msgtimer::%{_slot}%} > 0 then:
+            set {-msgtimer::%{_slot}%} to {-msgtimer::%{_slot}%} - tick interval
+            send center html {-dmgmsg::%{_slot}%} to loop-player
+
+every 1 second:
+    if freeze period or game paused or warmup period or {healthdrain} <= 0 then stop
+    loop all players:
+        if loop-player is not valid or not connected or dead then continue
+        if {-targeted::%loop-player's steamid%} is not set then continue
+        set {_pawn} to loop-player's pawn
+        if {_pawn} is not set then continue
+        set {_h} to {_pawn}'s health - {healthdrain}
+        set loop-player's health to {_h}
+        if {_h} <= 0 then commit suicide loop-player
+
+on round start:
+    if {keephealth} is not 1 then stop
+    loop all players:
+        if loop-player is not valid or not connected then continue
+        set {_slot} to loop-player's slot
+        if {-finishhealth::%{_slot}%} is set and {-finishhealth::%{_slot}%} > 100 then set loop-player's health to {-finishhealth::%{_slot}%}
+
+on round end:
+    after 1 second:
+        loop all players:
+            if loop-player is not valid or not connected then continue
+            set {_pawn} to loop-player's pawn
+            if {_pawn} is set then set {-finishhealth::%loop-player's slot%} to {_pawn}'s health
+
+command "ls":
+    if sender does not have permission "@css/generic" then stop
+    if arg-count < 2 then:
+        send chat " %red%[LifeSteal]%white% Valid usage:" to sender
+        send chat " %red%[LifeSteal]%grey%       list: List all players that have LifeSteal enabled." to sender
+        send chat " %red%[LifeSteal]%grey%       *: Enables/Disables LifeSteal for Everyone" to sender
+        send chat " %red%[LifeSteal]%grey%       @ct: Enables/Disables LifeSteal for Counter-Terrorists" to sender
+        send chat " %red%[LifeSteal]%grey%       @t: Enables/Disables LifeSteal for Terrorists" to sender
+        send chat " %red%[LifeSteal]%grey%       <player-name>: Enables/Disables LifeSteal for provided player." to sender
+        stop
+    if arg-string is "@ct":
+        loop all players:
+            if loop-player's team is 3 then:
+                if {-targeted::%loop-player's steamid%} is set:
+                    delete {-targeted::%loop-player's steamid%}
+                    send chat " %red%[LifeSteal]%white% %loop-player's name% now has LifeSteal %red%disabled." to sender
+                else:
+                    set {-targeted::%loop-player's steamid%} to true
+                    send chat " %red%[LifeSteal]%white% %loop-player's name% now has LifeSteal %green%enabled" to sender
+        stop
+    if arg-string is "@t":
+        loop all players:
+            if loop-player's team is 2 then:
+                if {-targeted::%loop-player's steamid%} is set:
+                    delete {-targeted::%loop-player's steamid%}
+                    send chat " %red%[LifeSteal]%white% %loop-player's name% now has LifeSteal %red%disabled." to sender
+                else:
+                    set {-targeted::%loop-player's steamid%} to true
+                    send chat " %red%[LifeSteal]%white% %loop-player's name% now has LifeSteal %green%enabled" to sender
+        stop
+    if arg-string is "*":
+        loop all players:
+            if {-targeted::%loop-player's steamid%} is set:
+                delete {-targeted::%loop-player's steamid%}
+                send chat " %red%[LifeSteal]%white% %loop-player's name% now has LifeSteal %red%disabled." to sender
+            else:
+                set {-targeted::%loop-player's steamid%} to true
+                send chat " %red%[LifeSteal]%white% %loop-player's name% now has LifeSteal %green%enabled" to sender
+        stop
+    if arg-string is "list":
+        loop all players:
+            if {-targeted::%loop-player's steamid%} is set then send chat " %red%[LifeSteal]%white%       %loop-player's name%" to sender
+        stop
+    set {_found} to false
+    loop all players:
+        if {_found} is false and loop-player's name contains arg-string then:
+            set {_found} to true
+            if {-targeted::%loop-player's steamid%} is set:
+                delete {-targeted::%loop-player's steamid%}
+                send chat " %red%[LifeSteal]%white% %loop-player's name% now has LifeSteal %red%disabled." to sender
+            else:
+                set {-targeted::%loop-player's steamid%} to true
+                send chat " %red%[LifeSteal]%white% %loop-player's name% now has LifeSteal %green%enabled" to sender
+    if {_found} is false then send chat " %red%[LifeSteal] No player found with that name." to sender
+
+command "mh":
+    if sender does not have permission "@css/generic" then stop
+    if arg-count < 2 then:
+        send chat " %red%[LifeSteal]%white% Valid usage:" to sender
+        send chat " %red%[LifeSteal]%grey%       value: Lists the current max health." to sender
+        send chat " %red%[LifeSteal]%grey%       infinite: Sets max health to infinity." to sender
+        send chat " %red%[LifeSteal]%grey%       <number>: Sets max health to given number." to sender
+        stop
+    if arg-string is "value":
+        send chat " %red%[LifeSteal]%white%      %{maxhealth}%" to sender
+        stop
+    if arg-string is "infinite":
+        set {maxhealth} to max int
+        send chat " %red%[LifeSteal]%white% The max health is now %green%infinite." to sender
+        stop
+    if arg-string is a number and number(arg-string) > 0 then:
+        set {maxhealth} to number(arg-string)
+        send chat " %red%[LifeSteal]%white% The max health is now %green%%{maxhealth}%." to sender
+        loop all players:
+            set {_pawn} to loop-player's pawn
+            if {_pawn} is set and {_pawn}'s health > {maxhealth} then set loop-player's health to {maxhealth}
+
+command "hp":
+    if sender does not have permission "@css/generic" then stop
+    if arg-count < 2 then:
+        send chat " %red%[LifeSteal]%white% Valid usage:" to sender
+        send chat " %red%[LifeSteal]%grey%       value: Lists the current health drain per second." to sender
+        send chat " %red%[LifeSteal]%grey%       disable: Disables health drain" to sender
+        send chat " %red%[LifeSteal]%grey%       default: Sets health drain per second to default (1)." to sender
+        send chat " %red%[LifeSteal]%grey%       <number>: Sets health drain per second to given number." to sender
+        stop
+    if arg-string is "disable":
+        set {healthdrain} to 0
+        send chat " %red%[LifeSteal]%white% Health drain is now %red%disabled." to sender
+        stop
+    if arg-string is "value":
+        send chat " %red%[LifeSteal]%white%       %{healthdrain}%" to sender
+        stop
+    if arg-string is "default":
+        set {healthdrain} to 1
+        send chat " %red%[LifeSteal]%white% The health drain per second is now %green%default." to sender
+        stop
+    if arg-string is a number and number(arg-string) > 0 then:
+        set {healthdrain} to number(arg-string)
+        send chat " %red%[LifeSteal]%white% The health drain per second is now %green%%{healthdrain}%." to sender
+
+command "kh":
+    if sender does not have permission "@css/generic" then stop
+    if arg-count < 2 then:
+        send chat " %red%[LifeSteal]%white% Valid usage:" to sender
+        send chat " %red%[LifeSteal]%grey%       on: Enables keeping previous health after start of round." to sender
+        send chat " %red%[LifeSteal]%grey%       off: Disables keeping previous health after start of round." to sender
+        stop
+    if arg-string is "on":
+        set {keephealth} to 1
+        send chat " %red%[LifeSteal]%white% Keeping health is now %green%enabled." to sender
+        stop
+    if arg-string is "off":
+        set {keephealth} to 0
+        send chat " %red%[LifeSteal]%white% Keeping health is now %red%disabled." to sender
+
+command "lm":
+    if sender does not have permission "@css/generic" then stop
+    if arg-count < 2 then:
+        send chat " %red%[LifeSteal]%white% Valid usage:" to sender
+        send chat " %red%[LifeSteal]%grey%       value: Lists the current health multiplier." to sender
+        send chat " %red%[LifeSteal]%grey%       default: Sets the health multiplier to default (1)" to sender
+        send chat " %red%[LifeSteal]%grey%       float: Sets the health multiplier to given float." to sender
+        stop
+    if arg-string is "value":
+        send chat " %red%[LifeSteal]%white%       %{multiplier}%" to sender
+        stop
+    if arg-string is "default":
+        set {multiplier} to 1
+        send chat " %red%[LifeSteal]%white% Health multiplier is now %green%default." to sender
+        stop
+    if arg-string is a number:
+        set {multiplier} to number(arg-string)
+        send chat " %red%[LifeSteal]%white% Health multiplier is now %green%%{multiplier}%." to sender
+        stop
+    send chat " %red%[LifeSteal] Given argument can not be a float." to sender
+
+command "hud":
+    if sender does not have permission "@css/generic" then stop
+    if arg-count < 2 then:
+        send chat " %red%[LifeSteal]%white% Valid usage:" to sender
+        send chat " %red%[LifeSteal]%grey%       attacker: Enables/Disables Health Hud for attackers." to sender
+        send chat " %red%[LifeSteal]%grey%       victim: Enables/Disables Health Hud for victims." to sender
+        send chat " %red%[LifeSteal]%grey%       *: Enables/Disables Health Hud for everyone." to sender
+        stop
+    if arg-string is "attacker":
+        if {hud_attacker} is 1:
+            set {hud_attacker} to 0
+            send chat " %red%[LifeSteal]%white% Attackers now have HUD %red%disabled" to sender
+        else:
+            set {hud_attacker} to 1
+            send chat " %red%[LifeSteal]%white% Attackers now have HUD %green%enabled" to sender
+        stop
+    if arg-string is "victim" or arg-string is "player":
+        if {hud_victim} is 1:
+            set {hud_victim} to 0
+            send chat " %red%[LifeSteal]%white% Victims now have HUD %red%disabled" to sender
+        else:
+            set {hud_victim} to 1
+            send chat " %red%[LifeSteal]%white% Victims now have HUD %green%enabled" to sender
+        stop
+    if arg-string is "*":
+        if {hud_attacker} is not 1 and {hud_victim} is not 1 then:
+            set {hud_attacker} to 1
+            set {hud_victim} to 1
+            send chat " %red%[LifeSteal]%white% Everyone now has HUD %green%enabled" to sender
+            stop
+        if {hud_attacker} is 1 and {hud_victim} is 1 then:
+            set {hud_attacker} to 0
+            set {hud_victim} to 0
+            send chat " %red%[LifeSteal]%white% Everyone now has HUD %red%disabled" to sender
+
+command "lshelp":
+    if sender does not have permission "@css/generic" or arg-count >= 2 then stop
+    send chat " %red%[LifeSteal]%white% Available Commands:" to sender
+    send chat " %red%[!ls]%white% list / * / @ct / @t / <name>" to sender
+    send chat " %grey%    Toggle LifeSteal for players or teams." to sender
+    send chat " %red%[!mh]%white% value / infinite / <number>" to sender
+    send chat " %grey%    Set or view max health." to sender
+    send chat " %red%[!hp]%white% value / disable / default / <number>" to sender
+    send chat " %grey%    Set or view health drain per second." to sender
+    send chat " %red%[!kh]%white% on / off" to sender
+    send chat " %grey%    Toggle keeping health between rounds." to sender
+    send chat " %red%[!lm]%white% value / default / float" to sender
+    send chat " %grey%    Set or view LifeSteal Health multiplier." to sender
+    send chat " %red%[!hud]%white% attacker / victim / *" to sender
+    send chat " %grey%    Toggle damage HUD for attacker/victim." to sender
