@@ -170,10 +170,15 @@ on player take damage:
                     <li><strong>Navigation &amp; docs</strong> — multi-word hover docs, Go-to-Definition (<code>F12</code>) for functions/menus/options, Document Outline (<code>Ctrl+Shift+O</code>), 20+ snippets, and live diagnostics for missing colons and undefined <code>{@option}</code> keys.</li>
                 </ul>
                 <h3>Install</h3>
+                <p><strong>Windows (PowerShell):</strong></p>
                 <div class="code-block">
-<pre><code>code --install-extension ide/cskript-vscode.vsix</code></pre>
+<pre><code>irm https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -OutFile cskript.vsix; code --install-extension cskript.vsix; del cskript.vsix</code></pre>
                 </div>
-                <p>Or run <code>ide/install.ps1</code> (Windows) / drag <code>ide/cskript-vscode.vsix</code> into VS Code's Extensions panel.</p>
+                <p><strong>macOS / Linux:</strong></p>
+                <div class="code-block">
+<pre><code>curl -L https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -o cskript.vsix &amp;&amp; code --install-extension cskript.vsix &amp;&amp; rm cskript.vsix</code></pre>
+                </div>
+                <p>Or grab <a href="https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix">cskript-vscode.vsix directly</a> and install it in VS Code via <strong>Extensions → <code>...</code> → Install from VSIX...</strong></p>
             </section>
 
             <section id="basics">

@@ -36,11 +36,17 @@ built-in commands:
 
 install the bundled VS Code extension (`ide/cskript-vscode.vsix`) for full syntax highlighting, context-aware IntelliSense (all 272 events, listeners, properties, weapons, permissions, convars, maps, sounds, particles, and your file's functions/menus/variables/options), multi-word hover docs, Go-to-Definition, Document Outline, snippets, and live diagnostics:
 
-```bash
-code --install-extension ide/cskript-vscode.vsix
+**Windows (PowerShell):**
+```powershell
+irm https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -OutFile cskript.vsix; code --install-extension cskript.vsix; del cskript.vsix
 ```
 
-(or run `ide/install.ps1` on Windows.)
+**macOS / Linux:**
+```bash
+curl -L https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -o cskript.vsix && code --install-extension cskript.vsix && rm cskript.vsix
+```
+
+Or download [`cskript-vscode.vsix`](https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix) directly and install it in VS Code via **Extensions → `...` → Install from VSIX...**
 
 ---
 
