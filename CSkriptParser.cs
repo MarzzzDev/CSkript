@@ -4,11 +4,21 @@ public partial class CSkript
 {
     private int loadScripts()
     {
+        if (unloadTriggers.Count > 0)
+            runUnloadTriggers();
+        clearAllGlows();
+        clearAllVisibility();
+
         tickTriggers.Clear();
         intervalTriggers.Clear();
         loadTriggers.Clear();
+        unloadTriggers.Clear();
         startTouchTriggers.Clear();
         eventTriggers.Clear();
+        preEventTriggers.Clear();
+        commandListenerTriggers.Clear();
+        entityOutputTriggers.Clear();
+        customEventTriggers.Clear();
         commandTriggers.Clear();
         functionTriggers.Clear();
         menuDefs.Clear();
@@ -60,16 +70,29 @@ public partial class CSkript
                     case TriggerKind.Tick: tickTriggers.Add(trigger); break;
                     case TriggerKind.Interval: intervalTriggers.Add(trigger); break;
                     case TriggerKind.Load: loadTriggers.Add(trigger); break;
-                    case TriggerKind.Command: commandTriggers[trigger.Name] = trigger; break;
+                    case TriggerKind.Unload: unloadTriggers.Add(trigger); break;
+                    case TriggerKind.Command:
+                        commandTriggers[trigger.Name] = trigger;
+                        if (trigger.Aliases != null)
+                            foreach (var a in trigger.Aliases)
+                                commandTriggers[a] = trigger;
+                        break;
                     case TriggerKind.Function: functionTriggers[trigger.Name] = trigger; break;
                     case TriggerKind.StartTouch: startTouchTriggers.Add(trigger); break;
+                    case TriggerKind.PreEvent:
+                        addGroupedTrigger(preEventTriggers, trigger.Name, trigger);
+                        break;
+                    case TriggerKind.CommandListener:
+                        addGroupedTrigger(commandListenerTriggers, trigger.Name, trigger);
+                        break;
+                    case TriggerKind.EntityOutput:
+                        addGroupedTrigger(entityOutputTriggers, trigger.SecondaryName + "|" + trigger.Name, trigger);
+                        break;
+                    case TriggerKind.CustomEvent:
+                        addGroupedTrigger(customEventTriggers, trigger.Name, trigger);
+                        break;
                     case TriggerKind.Event:
-                        if (!eventTriggers.TryGetValue(trigger.Name, out var list))
-                        {
-                            list = new List<Trigger>();
-                            eventTriggers[trigger.Name] = list;
-                        }
-                        list.Add(trigger);
+                        addGroupedTrigger(eventTriggers, trigger.Name, trigger);
                         break;
                 }
             }
@@ -78,6 +101,16 @@ public partial class CSkript
         int disabled = disabledFileCount();
         Console.WriteLine($"[{ModuleName}] loaded {total} trigger(s) from {loadedFiles.Count} script(s) ({disabled} disabled).");
         return total;
+    }
+
+    private static void addGroupedTrigger(Dictionary<string, List<Trigger>> map, string key, Trigger trigger)
+    {
+        if (!map.TryGetValue(key, out var list))
+        {
+            list = new List<Trigger>();
+            map[key] = list;
+        }
+        list.Add(trigger);
     }
 
     private void scanRegistries(string text)
@@ -170,7 +203,7 @@ public partial class CSkript
                 continue;
             }
 
-            var trigger = classifyTrigger(source, lower, header.number);
+            var trigger = classifyTrigger(source, head, lower, header.number);
             if (trigger == null)
                 continue;
 
@@ -182,7 +215,7 @@ public partial class CSkript
         return triggers;
     }
 
-    private Trigger? classifyTrigger(string source, string head, int number)
+    private Trigger? classifyTrigger(string source, string rawHead, string head, int number)
     {
         var trigger = new Trigger { Line = number, Source = source };
 
@@ -190,22 +223,71 @@ public partial class CSkript
             trigger.Kind = TriggerKind.Tick;
         else if (head == "on load" || head == "load")
             trigger.Kind = TriggerKind.Load;
+        else if (head == "on unload" || head == "unload")
+            trigger.Kind = TriggerKind.Unload;
         else if (head == "on start touch" || head == "on touch")
             trigger.Kind = TriggerKind.StartTouch;
         else if (head.StartsWith("command "))
         {
             trigger.Kind = TriggerKind.Command;
-            trigger.Name = head.Substring("command ".Length).Trim().Trim('"');
+            string cmdSpec = rawHead.Substring("command ".Length).Trim();
+            var (mainCmd, aliasPart) = SplitFirst(cmdSpec, " with aliases ");
+            if (aliasPart == null) (mainCmd, aliasPart) = SplitFirst(cmdSpec, " aliases ");
+            trigger.Name = stripQuotes(mainCmd).ToLower();
+            if (aliasPart != null)
+            {
+                trigger.Aliases = new List<string>();
+                foreach (var chunk in SplitCommas(aliasPart))
+                {
+                    string a = stripQuotes(chunk).ToLower();
+                    if (a.Length > 0) trigger.Aliases.Add(a);
+                }
+            }
         }
         else if (head.StartsWith("function "))
         {
             trigger.Kind = TriggerKind.Function;
-            trigger.Name = head.Substring("function ".Length).Trim().Trim('"');
+            trigger.Name = stripQuotes(rawHead.Substring("function ".Length).Trim()).ToLower();
         }
         else if (head.StartsWith("every "))
         {
             trigger.Kind = TriggerKind.Interval;
             trigger.Interval = parseDuration(head.Substring("every ".Length).Trim());
+        }
+        else if (head.StartsWith("on command "))
+        {
+            trigger.Kind = TriggerKind.CommandListener;
+            trigger.Name = stripQuotes(rawHead.Substring("on command ".Length).Trim()).ToLower();
+        }
+        else if (head.StartsWith("on custom event "))
+        {
+            trigger.Kind = TriggerKind.CustomEvent;
+            trigger.Name = stripQuotes(rawHead.Substring("on custom event ".Length).Trim()).ToLower();
+        }
+        else if (head.StartsWith("on entity output "))
+        {
+            string spec = rawHead.Substring("on entity output ".Length).Trim();
+            var (outPart, clsPart) = SplitFirst(spec, " of ");
+            if (clsPart == null)
+            {
+                Console.WriteLine($"[{ModuleName}] {source}:{number}: usage: on entity output \"<output>\" of \"<classname>\":");
+                return null;
+            }
+            trigger.Kind = TriggerKind.EntityOutput;
+            trigger.Name = stripQuotes(outPart);
+            trigger.SecondaryName = stripQuotes(clsPart);
+        }
+        else if (head.StartsWith("on pre "))
+        {
+            string raw = head.Substring("on pre ".Length).Trim();
+            string name = EventAliases.TryGetValue(raw, out var alias) ? alias : raw;
+            if (!EventTypeByName.ContainsKey(name))
+            {
+                Console.WriteLine($"[{ModuleName}] {source}:{number}: unknown pre-event '{head}'");
+                return null;
+            }
+            trigger.Kind = TriggerKind.PreEvent;
+            trigger.Name = name;
         }
         else if (head.StartsWith("on "))
         {
@@ -401,7 +483,16 @@ public partial class CSkript
                 else if (headerLower.StartsWith("after "))
                 {
                     stmt.Kind = StmtKind.After;
-                    stmt.Delay = parseDuration(headerLower.Substring("after ".Length).Trim());
+                    string durSpec = headerText.Substring("after ".Length).Trim();
+                    if (durSpec.IndexOf('{') >= 0 || durSpec.IndexOf('%') >= 0)
+                    {
+                        stmt.Text = durSpec;
+                        stmt.Delay = -1;
+                    }
+                    else
+                    {
+                        stmt.Delay = parseDuration(durSpec.ToLower());
+                    }
                 }
                 else if (headerLower.StartsWith("start timer "))
                 {

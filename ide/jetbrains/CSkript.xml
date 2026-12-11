@@ -1,0 +1,73 @@
+<templateSet group="CSkript">
+  <template name="cmd" value="command &quot;$NAME$&quot;:&#10;    if sender is not valid then stop&#10;    $END$" description="Define a CSkript command (!name, /name, css_name)" toReformat="false" toShortenFQNames="false">
+    <variable name="NAME" expression="" defaultValue="&quot;hello&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="on" value="on $EVENT$:&#10;    $END$" description="Hook any CS2 game event or listener" toReformat="false" toShortenFQNames="false">
+    <variable name="EVENT" expression="" defaultValue="&quot;player death&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="every" value="every $TIME$ seconds:&#10;    $END$" description="Repeating timer trigger" toReformat="false" toShortenFQNames="false">
+    <variable name="TIME" expression="" defaultValue="&quot;1&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="after" value="after $TIME$ seconds:&#10;    $END$" description="One-shot delayed block" toReformat="false" toShortenFQNames="false">
+    <variable name="TIME" expression="" defaultValue="&quot;1&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="options" value="options:&#10;    $KEY$: $VAL$&#10;    $END$" description="File-scoped compile-time options ({@key})" toReformat="false" toShortenFQNames="false">
+    <variable name="KEY" expression="" defaultValue="&quot;prefix&quot;" alwaysStopAt="true" />
+    <variable name="VAL" expression="" defaultValue="&quot;[Server]&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="func" value="function &quot;$NAME$&quot;:&#10;    set {_p} to arg 1&#10;    $END$" description="Define a CSkript function" toReformat="false" toShortenFQNames="false">
+    <variable name="NAME" expression="" defaultValue="&quot;my_func&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="menu" value="menu &quot;$NAME$&quot;:&#10;    title: &quot;$TITLE$&quot;&#10;    option &quot;$OPT$&quot;:&#10;        $END$" description="Define an in-game chat/HTML/console menu" toReformat="false" toShortenFQNames="false">
+    <variable name="NAME" expression="" defaultValue="&quot;shop&quot;" alwaysStopAt="true" />
+    <variable name="TITLE" expression="" defaultValue="&quot;Menu&quot;" alwaysStopAt="true" />
+    <variable name="OPT" expression="" defaultValue="&quot;Option 1&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="loop" value="loop all $GROUP$:&#10;    $END$" description="Loop over players (binds loop-player)" toReformat="false" toShortenFQNames="false">
+    <variable name="GROUP" expression="" defaultValue="&quot;alive players&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="looprad" value="loop alive players within $RAD$ of $POS$:&#10;    $END$" description="Loop alive players within radius (binds loop-player, loop-distance)" toReformat="false" toShortenFQNames="false">
+    <variable name="RAD" expression="" defaultValue="&quot;250&quot;" alwaysStopAt="true" />
+    <variable name="POS" expression="" defaultValue="&quot;sender's origin&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="cd" value="if cooldown &quot;$NAME$&quot; of $WHO$ is active then stop&#10;set cooldown &quot;$NAME$&quot; of $WHO$ to $SEC$ seconds&#10;$END$" description="Check and apply per-player cooldown" toReformat="false" toShortenFQNames="false">
+    <variable name="NAME" expression="" defaultValue="&quot;ability&quot;" alwaysStopAt="true" />
+    <variable name="WHO" expression="" defaultValue="&quot;sender&quot;" alwaysStopAt="true" />
+    <variable name="SEC" expression="" defaultValue="&quot;3&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="particle" value="spawn particle &quot;$FX$&quot; at $POS$ for $SEC$ seconds$END$" description="Spawn CS2 particle effect" toReformat="false" toShortenFQNames="false">
+    <variable name="FX" expression="" defaultValue="&quot;particles/explosions_fx/explosion_c4_500.vpcf&quot;" alwaysStopAt="true" />
+    <variable name="POS" expression="" defaultValue="&quot;sender's origin&quot;" alwaysStopAt="true" />
+    <variable name="SEC" expression="" defaultValue="&quot;3&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="sound" value="play sound &quot;$SND$&quot; volume $VOL$ at $POS$$END$" description="Play CS2 sound effect" toReformat="false" toShortenFQNames="false">
+    <variable name="SND" expression="" defaultValue="&quot;sounds/weapons/hegrenade/hegrenade_detonate_02.vsnd&quot;" alwaysStopAt="true" />
+    <variable name="VOL" expression="" defaultValue="&quot;0.8&quot;" alwaysStopAt="true" />
+    <variable name="POS" expression="" defaultValue="&quot;sender's origin&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="beam" value="draw beam from $P1$ to $P2$ width $W$ color $COL$ for $SEC$ seconds$END$" description="Draw 3D beam between two positions" toReformat="false" toShortenFQNames="false">
+    <variable name="P1" expression="" defaultValue="&quot;sender's eye position&quot;" alwaysStopAt="true" />
+    <variable name="P2" expression="" defaultValue="&quot;victim's origin&quot;" alwaysStopAt="true" />
+    <variable name="W" expression="" defaultValue="&quot;3&quot;" alwaysStopAt="true" />
+    <variable name="COL" expression="" defaultValue="&quot;255 80 80&quot;" alwaysStopAt="true" />
+    <variable name="SEC" expression="" defaultValue="&quot;0.5&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+  <template name="trace" value="set {_hit} to trace from $P1$ to $P2$&#10;if {_hit}'s hit is true:&#10;    $END$" description="Raytrace in 3D space" toReformat="false" toShortenFQNames="false">
+    <variable name="P1" expression="" defaultValue="&quot;sender's eye position&quot;" alwaysStopAt="true" />
+    <variable name="P2" expression="" defaultValue="&quot;sender's eye position + forward vector of sender * 1000&quot;" alwaysStopAt="true" />
+    <context><option name="OTHER" value="true" /></context>
+  </template>
+</templateSet>

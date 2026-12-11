@@ -451,7 +451,8 @@ public partial class CSkript
         NearestPlayer, ForwardVec, RightVec, UpVec, EyePos, Immunity,
         PendingExists, PendingWeapon, PendingInAir,
         Uppercase, Lowercase, Trim, SizeOf, LengthSquaredOf, LengthOf,
-        WeaponFromHandle, EntityFromHandle
+        WeaponFromHandle, EntityFromHandle,
+        FirstElementOf, LastElementOf, RandomElementOf
     }
 
     private sealed class UnaryOpNode : ExprNode
@@ -496,6 +497,9 @@ public partial class CSkript
                     var h = ToHandle(v);
                     return h != nint.Zero ? new CBaseEntity(h) : null;
                 }
+                case UnaryOpKind.FirstElementOf: return plugin.listElement(v, 0);
+                case UnaryOpKind.LastElementOf: return plugin.listElement(v, 1);
+                case UnaryOpKind.RandomElementOf: return plugin.listElement(v, 2);
                 default: return null;
             }
         }
@@ -547,10 +551,30 @@ public partial class CSkript
                 case BinaryOpKind.Repeat:
                 {
                     string s = Str(va);
-                    return new string(s.Length > 0 ? s[0] : ' ', Math.Max(0, (int)Num(vb)));
+                    int n = Math.Clamp((int)Num(vb), 0, 1024);
+                    if (n == 0 || s.Length == 0) return "";
+                    if (s.Length == 1) return new string(s[0], n);
+                    var sb = new StringBuilder(s.Length * n);
+                    for (int i = 0; i < n; i++) sb.Append(s);
+                    return sb.ToString();
                 }
                 default: return null;
             }
+        }
+    }
+
+    private sealed class TraceNode : ExprNode
+    {
+        private readonly ExprNode a, b;
+        private readonly ExprNode? ignoreExpr;
+        public TraceNode(ExprNode a, ExprNode b, ExprNode? ignoreExpr) { this.a = a; this.b = b; this.ignoreExpr = ignoreExpr; }
+
+        public override object? Eval(CSkript plugin, ScriptContext ctx)
+        {
+            var va = ToVec(a.Eval(plugin, ctx));
+            var vb = ToVec(b.Eval(plugin, ctx));
+            var ign = ignoreExpr != null ? plugin.toEntity(ignoreExpr.Eval(plugin, ctx)) : null;
+            return plugin.rayTrace(va, vb, ign);
         }
     }
 
@@ -809,6 +833,8 @@ public partial class CSkript
             case "ducking": return plugin.playerDucking(v);
             case "muted": return plugin.playerMuted(v);
             case "gagged": return plugin.playerGagged(v);
+            case "glowing": return plugin.playerIsGlowing(v);
+            case "hidden": return plugin.playerIsHidden(v);
             case "active": return Num(v) > 0;
             case "ready": return Num(v) <= 0;
             case "empty": return v == null || (v is ListView l && l.Count == 0) || (v is string s && s.Length == 0);
@@ -1562,6 +1588,13 @@ public partial class CSkript
             if (matchPhrase("player", "with", "steamid"))
                 return new UnaryOpNode(UnaryOpKind.PlayerSteamId, parsePrimary());
 
+            if (matchPhrase("random", "element", "of"))
+                return new UnaryOpNode(UnaryOpKind.RandomElementOf, parseUnary());
+            if (matchPhrase("first", "element", "of"))
+                return new UnaryOpNode(UnaryOpKind.FirstElementOf, parseUnary());
+            if (matchPhrase("last", "element", "of"))
+                return new UnaryOpNode(UnaryOpKind.LastElementOf, parseUnary());
+
             if (matchPhrase("random", "vector")) return new BuiltinNode(BuiltinKind.RandomVector);
             if (matchPhrase("random", "alive", "terrorist")) return new RandomPlayerNode(2, true);
             if (matchPhrase("random", "alive", "counter-terrorist") || matchPhrase("random", "alive", "ct")) return new RandomPlayerNode(3, true);
@@ -1746,7 +1779,14 @@ public partial class CSkript
             {
                 var a = parseAdd();
                 if (isWord("to")) p++;
-                return new BinaryOpNode(BinaryOpKind.TraceFrom, a, parseAdd());
+                var b = parseAdd();
+                ExprNode? ign = null;
+                if (isWord("ignoring") || isWord("ignore"))
+                {
+                    p++;
+                    ign = parseUnary();
+                }
+                return new TraceNode(a, b, ign);
             }
 
             if (matchPhrase("normalized", "vector"))
@@ -1971,7 +2011,8 @@ public partial class CSkript
             return l == "valid" || l == "set" || l == "null" || l == "true" || l == "false"
                 || l == "dead" || l == "alive" || l == "connected" || l == "empty" || l == "bot"
                 || l == "human" || l == "frozen" || l == "scoped" || l == "ducking"
-                || l == "muted" || l == "gagged" || l == "active" || l == "ready";
+                || l == "muted" || l == "gagged" || l == "active" || l == "ready"
+                || l == "glowing" || l == "hidden";
         }
 
         private static bool isChainStateWord(string w)
@@ -1980,7 +2021,8 @@ public partial class CSkript
             return l == "valid" || l == "set" || l == "null"
                 || l == "dead" || l == "alive" || l == "connected" || l == "empty" || l == "bot"
                 || l == "human" || l == "frozen" || l == "scoped" || l == "ducking"
-                || l == "muted" || l == "gagged" || l == "active" || l == "ready";
+                || l == "muted" || l == "gagged" || l == "active" || l == "ready"
+                || l == "glowing" || l == "hidden";
         }
     }
 }

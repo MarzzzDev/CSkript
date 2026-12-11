@@ -1,0 +1,184 @@
+{
+    "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    "name": "CSkript",
+    "scopeName": "source.cskript",
+    "fileTypes": [
+        "cskript",
+        "cskript.disabled"
+    ],
+    "patterns": [
+        { "include": "#comments" },
+        { "include": "#triggers" },
+        { "include": "#strings" },
+        { "include": "#variables" },
+        { "include": "#control" },
+        { "include": "#effects" },
+        { "include": "#booleans" },
+        { "include": "#operators" },
+        { "include": "#properties" },
+        { "include": "#functions" },
+        { "include": "#numbers" },
+        { "include": "#entities" }
+    ],
+    "repository": {
+        "comments": {
+            "patterns": [
+                {
+                    "name": "comment.line.number-sign.cskript",
+                    "match": "#.*$"
+                }
+            ]
+        },
+        "triggers": {
+            "patterns": [
+                {
+                    "name": "meta.trigger.command.cskript",
+                    "match": "^(command|function|menu)\\s+(\"[^\"]*\")\\s*(:)",
+                    "captures": {
+                        "1": { "name": "storage.type.cskript" },
+                        "2": { "name": "entity.name.function.cskript" },
+                        "3": { "name": "punctuation.separator.colon.cskript" }
+                    }
+                },
+                {
+                    "name": "meta.trigger.event.cskript",
+                    "match": "^(on)\\s+([^:#]+?)\\s*(:)",
+                    "captures": {
+                        "1": { "name": "keyword.control.event.cskript" },
+                        "2": { "name": "entity.name.type.event.cskript" },
+                        "3": { "name": "punctuation.separator.colon.cskript" }
+                    }
+                },
+                {
+                    "name": "meta.trigger.every.cskript",
+                    "match": "^(every)\\s+([^:#]+?)\\s*(:)",
+                    "captures": {
+                        "1": { "name": "keyword.control.timer.cskript" },
+                        "2": { "name": "constant.numeric.timer.cskript" },
+                        "3": { "name": "punctuation.separator.colon.cskript" }
+                    }
+                },
+                {
+                    "name": "meta.trigger.options.cskript",
+                    "match": "^(options)\\s*(:)",
+                    "captures": {
+                        "1": { "name": "storage.type.options.cskript" },
+                        "2": { "name": "punctuation.separator.colon.cskript" }
+                    }
+                }
+            ]
+        },
+        "strings": {
+            "patterns": [
+                {
+                    "name": "string.quoted.double.cskript",
+                    "begin": "\"",
+                    "end": "\"",
+                    "patterns": [
+                        {
+                            "name": "constant.character.escape.cskript",
+                            "match": "\\\\."
+                        },
+                        {
+                            "name": "constant.other.color.cskript",
+                            "match": "%(default|white|darkred|green|lightyellow|lightblue|olive|lime|red|lightpurple|purple|grey|yellow|gold|silver|blue|darkblue|bluegrey|magenta|lightred|orange)%"
+                        },
+                        {
+                            "name": "variable.other.interpolation.cskript",
+                            "match": "%[^%\"\\n]+%"
+                        },
+                        { "include": "#variables" }
+                    ]
+                }
+            ]
+        },
+        "variables": {
+            "patterns": [
+                {
+                    "name": "constant.other.option.cskript",
+                    "match": "\\{@[^{}\\n]+\\}"
+                },
+                {
+                    "name": "variable.other.local.cskript",
+                    "match": "\\{_[^{}\\n]+\\}"
+                },
+                {
+                    "name": "variable.other.runtime.cskript",
+                    "match": "\\{-[^{}\\n]+\\}"
+                },
+                {
+                    "name": "variable.other.global.cskript",
+                    "match": "\\{[^{}\\n]+\\}"
+                }
+            ]
+        },
+        "control": {
+            "patterns": [
+                {
+                    "name": "keyword.control.flow.cskript",
+                    "match": "\\b(if|else\\s+if|else|then|stop|return|loop|while|after|start\\s+timer|cancel\\s+timer|on\\s+next\\s+frame|on\\s+next\\s+world\\s+update|run\\s+on\\s+tick|times|within|call|with|option|title)\\b"
+                }
+            ]
+        },
+        "effects": {
+            "patterns": [
+                {
+                    "name": "support.function.effect.cskript",
+                    "match": "\\b(set|add|subtract|multiply|divide|delete|clear|sort|shuffle|send\\s+chat|send\\s+center\\s+html|send\\s+center\\s+alert|send\\s+center|send\\s+console|broadcast|print|cancel\\s+chat|cancel\\s+damage|heal|kill|slay|respawn|kick|ban|disconnect|switch|change\\s+team|freeze|unfreeze|noclip|unnoclip|blind|unblind|slap|push|swap|bury|unbury|mute|unmute|gag|ungag|silence|unsilence|teleport|deal\\s+schema\\s+take\\s+damage|deal\\s+damage|give\\s+named\\s+item|give\\s+money|take\\s+money|give\\s+armor|give|strip\\s+weapons|remove\\s+weapon|remove|drop|equip|refill\\s+ammo|spawn\\s+particle|spawn\\s+light|spawn\\s+prop|spawn\\s+entity|play\\s+sound|draw\\s+beam|draw\\s+text|trace|color|hide|show|scale|parent|unparent|fire\\s+input|explode|shake|fade|precache|grant\\s+permission|revoke\\s+permission|open\\s+html\\s+menu|open\\s+console\\s+menu|open\\s+menu|close\\s+menu|execute\\s+client\\s+command\\s+from\\s+server|execute\\s+client\\s+command|execute\\s+command|terminate\\s+round|defuse\\s+bomb|pause\\s+match|unpause\\s+match|change\\s+map|save\\s+variables|reload\\s+scripts|register)\\b"
+                }
+            ]
+        },
+        "booleans": {
+            "patterns": [
+                {
+                    "name": "constant.language.cskript",
+                    "match": "\\b(true|false|null|pi)\\b"
+                }
+            ]
+        },
+        "operators": {
+            "patterns": [
+                {
+                    "name": "keyword.operator.logical.cskript",
+                    "match": "\\b(and|or|not|is\\s+not|is|does\\s+not\\s+have\\s+permission|has\\s+permission|is\\s+in\\s+group|can\\s+target|has\\s+weapon|is\\s+holding|contains|starts\\s+with|ends\\s+with|mod|to|from|by|of|at|in|on|for|as|across|along|between)\\b"
+                },
+                {
+                    "name": "keyword.operator.comparison.cskript",
+                    "match": "(>=|<=|!=|==|&&|\\|\\||[=<>+\\-*/^])"
+                }
+            ]
+        },
+        "properties": {
+            "patterns": [
+                {
+                    "name": "variable.other.property.cskript",
+                    "match": "(?<='s\\s)(active\\s+weapon|weapon\\s+count|max\\s+health|has\\s+helmet|has\\s+defuser|move\\s+type|in\\s+buyzone|on\\s+ground|in\\s+air|flash\\s+duration|flash\\s+alpha|view\\s+offset|eye\\s+position|eye\\s+angles|aim\\s+position|aim\\s+entity|aim\\s+target|damage\\s+dealt|voice\\s+flags|no\\s+block|designer\\s+name|next\\s+primary\\s+attack|next\\s+secondary\\s+attack|next\\s+attack|max\\s+clip|max\\s+reserve|weapon\\s+damage|weapon\\s+range|weapon\\s+speed|cycle\\s+time|armor\\s+ratio|headshot\\s+multiplier|is\\s+full\\s+auto|weapon\\s+price|kill\\s+award|health|armor|name|slot|userid|steamid2|steamid3|steamid|ip|team|clan|ping|score|mvps|fov|kills|deaths|assists|money|muted|gagged|buttons|alive|pawn|controller|gravity|speed|scoped|ducking|frozen|origin|velocity|rotation|model|scale|noclip|godmode|invisible|alpha|angles|solid|classname|handle|index|flags|owner|clip2|clip|reserve|penetration|spread|bullets|hit|point|normal|entity|pitch|yaw|roll|length|x|y|z)\\b"
+                }
+            ]
+        },
+        "functions": {
+            "patterns": [
+                {
+                    "name": "support.function.math.cskript",
+                    "match": "\\b(vector|angle|floor|ceil|round|abs|sqrt|min|max|sin|cos|tan|asin|acos|atan2|log|exp|sign|deg|rad|pow|clamp|lerp|number|dot|cross|normalized|reflect|slide|uppercase|lowercase|trim|replace|substring|join|repeat|distance|random|convar|schema|cooldown)\\b"
+                }
+            ]
+        },
+        "entities": {
+            "patterns": [
+                {
+                    "name": "variable.language.cskript",
+                    "match": "\\b(sender|player|victim|attacker|entity|loop-player|loop-entity|loop-weapon|loop-number|loop-index|loop-value|loop-distance|last\\s+spawned|arg-count|arg-string|arg\\s+\\d+)\\b"
+                }
+            ]
+        },
+        "numbers": {
+            "patterns": [
+                {
+                    "name": "constant.numeric.cskript",
+                    "match": "\\b\\d+(\\.\\d+)?\\b"
+                }
+            ]
+        }
+    }
+}

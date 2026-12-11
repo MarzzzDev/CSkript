@@ -6,6 +6,7 @@ using CounterStrikeSharp.API.Modules.Menu;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
 using CounterStrikeSharp.API.ValveConstants.Protobuf;
+using System.Diagnostics;
 using System.Drawing;
 using System.Numerics;
 using VectorCS = CounterStrikeSharp.API.Modules.Utils.Vector;
@@ -17,6 +18,7 @@ public partial class CSkript
     private void runTrigger(Trigger trigger, ScriptContext context)
     {
         context.Source = trigger.Source;
+        long start = perfEnabled ? Stopwatch.GetTimestamp() : 0;
         try
         {
             runBlock(trigger.Body, context);
@@ -24,6 +26,18 @@ public partial class CSkript
         catch (Exception e)
         {
             Console.WriteLine($"CSkript {trigger.Source}:{trigger.Line}: runtime error: {e.Message}");
+        }
+        finally
+        {
+            if (perfEnabled)
+            {
+                long elapsed = Stopwatch.GetTimestamp() - start;
+                string key = $"{trigger.Source}:{trigger.Kind}" + (trigger.Name.Length > 0 ? $"({trigger.Name})" : "");
+                if (perfStats.TryGetValue(key, out var cur))
+                    perfStats[key] = (cur.ticks + elapsed, cur.calls + 1);
+                else
+                    perfStats[key] = (elapsed, 1);
+            }
         }
     }
 
@@ -90,6 +104,7 @@ public partial class CSkript
                     {
                         runBlock(s.Children, context);
                         if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
                     }
                     break;
                 }
@@ -153,7 +168,8 @@ public partial class CSkript
                 {
                     var snap = snapshotContext(context);
                     var body = s.Children;
-                    AddTimer((float)s.Delay, () =>
+                    double delay = s.Delay >= 0 ? s.Delay : parseDuration(expand(s.Text, context));
+                    AddTimer((float)Math.Max(0.001, delay), () =>
                     {
                         try
                         {
@@ -193,6 +209,7 @@ public partial class CSkript
                 context.Binds["loop-number"] = (double)i;
                 runBlock(stmt.Children, context);
                 if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
             }
             context.Binds["loop-number"] = prev;
             return;
@@ -216,6 +233,7 @@ public partial class CSkript
                     context.Binds["loop-weapon"] = w;
                     runBlock(stmt.Children, context);
                     if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
                 }
                 context.Binds["loop-weapon"] = prevW;
             }
@@ -236,6 +254,7 @@ public partial class CSkript
                 context.Binds["loop-entity"] = ent;
                 runBlock(stmt.Children, context);
                 if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
             }
             context.Binds["loop-entity"] = prevP;
             return;
@@ -261,6 +280,7 @@ public partial class CSkript
                 context.Binds["loop-entity"] = ent;
                 runBlock(stmt.Children, context);
                 if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
             }
             context.Binds["loop-entity"] = prevE;
             return;
@@ -301,6 +321,7 @@ public partial class CSkript
                     context.Binds["loop-distance"] = (double)dist;
                     runBlock(stmt.Children, context);
                     if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
                 }
                 context.Binds["loop-entity"] = prevE;
             }
@@ -319,6 +340,7 @@ public partial class CSkript
                     context.Binds["loop-distance"] = (double)dist;
                     runBlock(stmt.Children, context);
                     if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
                 }
                 context.Binds["loop-player"] = prevP;
             }
@@ -340,6 +362,7 @@ public partial class CSkript
                 context.Binds["loop-player"] = p;
                 runBlock(stmt.Children, context);
                 if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
             }
             context.Binds["loop-player"] = prevP;
             return;
@@ -364,6 +387,7 @@ public partial class CSkript
                 context.Binds["loop-player"] = p;
                 runBlock(stmt.Children, context);
                 if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
             }
             context.Binds["loop-player"] = prev;
             return;
@@ -380,6 +404,7 @@ public partial class CSkript
                 context.Binds[key] = entry;
                 runBlock(stmt.Children, context);
                 if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
             }
             context.Binds[key] = prev;
             return;
@@ -398,6 +423,7 @@ public partial class CSkript
                     context.Binds["loop-value"] = val;
                     runBlock(stmt.Children, context);
                     if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
                 }
                 context.Binds["loop-index"] = prevIdx;
                 context.Binds["loop-value"] = prevVal;
@@ -433,8 +459,13 @@ public partial class CSkript
         switch (verb)
         {
             case "stop":
-            case "exit":
                 context.Flow = Flow.Stop;
+                return;
+            case "exit":
+                context.Flow = rest.Equals("loop", StringComparison.OrdinalIgnoreCase) ? Flow.Break : Flow.Stop;
+                return;
+            case "break":
+                context.Flow = Flow.Break;
                 return;
             case "return":
                 if (rest.Length > 0)
@@ -469,6 +500,15 @@ public partial class CSkript
             case "divide": doDivide(rest, context); return;
             case "sort": doSortList(rest, context); return;
             case "shuffle": doShuffleList(rest, context); return;
+            case "reverse": doReverseList(rest, context); return;
+            case "split": doSplit(rest, context); return;
+            case "create": doCreate(rest, context); return;
+            case "glow": doGlow(rest, context); return;
+            case "unglow": doUnglow(rest, context); return;
+            case "dont":
+                if (rest.Trim().Equals("broadcast", StringComparison.OrdinalIgnoreCase))
+                    context.DontBroadcast = true;
+                return;
             case "call": doCall(rest, context); return;
             case "register": doRegister(rest, context); return;
             case "unregister": doUnregister(rest, context); return;
@@ -547,7 +587,31 @@ public partial class CSkript
 
     private void doCall(string rest, ScriptContext context)
     {
-        var (fnExpr, argPart) = SplitFirst(rest, " with ");
+        string body = rest.Trim();
+        if (body.ToLower().StartsWith("event "))
+        {
+            string evBody = body.Substring("event ".Length);
+            var (evExpr, evArgsPart) = SplitFirst(evBody, " with ");
+            string evName = evalStr(evExpr, context).ToLower();
+            if (!customEventTriggers.TryGetValue(evName, out var list))
+                return;
+            var evArgs = new List<object?>();
+            if (evArgsPart != null)
+                foreach (var chunk in SplitCommas(evArgsPart))
+                    evArgs.Add(eval(chunk.Trim(), context));
+            foreach (var trigger in list)
+            {
+                var ctx = new ScriptContext { Player = context.Player, Depth = context.Depth + 1 };
+                ctx.Binds["player"] = context.Player;
+                for (int i = 0; i < evArgs.Count; i++)
+                    ctx.Binds[$"arg {i + 1}"] = evArgs[i];
+                ctx.Binds["arg-count"] = (double)evArgs.Count;
+                runTrigger(trigger, ctx);
+            }
+            return;
+        }
+
+        var (fnExpr, argPart) = SplitFirst(body, " with ");
         string name = evalStr(fnExpr, context);
         var args = new List<object?>();
         if (argPart != null)
@@ -599,6 +663,18 @@ public partial class CSkript
             if (forExpr == null) throw new Exception("usage: set fake convar \"<name>\" to <val> for <player>");
             if (toController(eval(forExpr, context)) is CCSPlayerController p && p.IsValid)
                 p.SetFakeClientConVar(evalStr(cvExpr, context), evalStr(valExpr, context));
+            return;
+        }
+
+        if (lowRest.StartsWith("glow viewer "))
+        {
+            string body = rest.Trim().Substring("glow viewer ".Length);
+            if (body.ToLower().StartsWith("of ")) body = body.Substring(3).Trim();
+            else if (body.ToLower().StartsWith("for ")) body = body.Substring(4).Trim();
+            var (whoExpr, valExpr) = SplitFirst(body, " to ");
+            if (valExpr == null) throw new Exception("usage: set glow viewer <player> to <bool>");
+            if (toController(eval(whoExpr, context)) is CCSPlayerController p && p.IsValid)
+                setGlobalGlowViewer(p, Bool(eval(valExpr, context)));
             return;
         }
 
@@ -759,13 +835,61 @@ public partial class CSkript
     private void doClear(string rest, ScriptContext context)
     {
         string arg = rest.Trim();
+        string low = arg.ToLower();
+        if (low == "all visibility")
+        {
+            clearAllVisibility();
+            return;
+        }
+        if (low.StartsWith("visibility of "))
+        {
+            clearVisibilityOf(eval(arg.Substring("visibility of ".Length).Trim(), context));
+            return;
+        }
+        if (low.StartsWith("menu "))
+        {
+            string mname = evalStr(arg.Substring("menu ".Length).Trim(), context);
+            if (menuDefs.TryGetValue(mname, out var def))
+                def.Options.Clear();
+            return;
+        }
         if (!arg.StartsWith("{"))
-            throw new Exception("usage: clear {list::*}");
+            throw new Exception("usage: clear {list::*} | clear visibility of <entity> | clear menu \"<name>\"");
         removeVar(varKey(arg, context), context);
     }
 
     private void doAdd(string rest, ScriptContext context)
     {
+        string trimmed = rest.Trim();
+        if (trimmed.ToLower().StartsWith("option "))
+        {
+            string body = trimmed.Substring("option ".Length);
+            var (labelExpr, afterLabel) = SplitFirst(body, " to menu ");
+            if (afterLabel == null)
+                throw new Exception("usage: add option \"<label>\" to menu \"<name>\" running \"<func>\" [with <args>]");
+            var (menuExpr, runPart) = SplitFirst(afterLabel, " running ");
+            if (runPart == null)
+                throw new Exception("usage: add option \"<label>\" to menu \"<name>\" running \"<func>\" [with <args>]");
+            var (fnExpr, withPart) = SplitFirst(runPart, " with ");
+            string mname = evalStr(menuExpr, context);
+            if (!menuDefs.TryGetValue(mname, out var def))
+            {
+                def = new MenuDef { Name = mname, Title = mname, Source = context.Source };
+                menuDefs[mname] = def;
+            }
+            var args = new List<object?>();
+            if (withPart != null)
+                foreach (var chunk in SplitCommas(withPart))
+                    args.Add(eval(chunk.Trim(), context));
+            def.Options.Add(new MenuOption
+            {
+                Display = evalStr(labelExpr, context),
+                CallbackFunc = evalStr(fnExpr, context),
+                CallbackArgs = args
+            });
+            return;
+        }
+
         var (val, dest) = SplitFirst(rest, " to ");
         if (dest == null)
             throw new Exception("usage: add <value> to {var}|{list::*} | add <player> to group \"<group>\"");
@@ -848,7 +972,18 @@ public partial class CSkript
     private void doSortList(string rest, ScriptContext context)
     {
         string arg = rest.Trim();
-        if (!arg.StartsWith("{")) throw new Exception("usage: sort {list::*}");
+        bool desc = false;
+        if (arg.EndsWith(" descending", StringComparison.OrdinalIgnoreCase))
+        {
+            desc = true;
+            arg = arg.Substring(0, arg.Length - " descending".Length).Trim();
+        }
+        else if (arg.EndsWith(" desc", StringComparison.OrdinalIgnoreCase))
+        {
+            desc = true;
+            arg = arg.Substring(0, arg.Length - " desc".Length).Trim();
+        }
+        if (!arg.StartsWith("{")) throw new Exception("usage: sort {list::*} [descending]");
         string key = varKey(arg, context);
         if (!key.EndsWith("::*")) return;
         string prefix = key.Substring(0, key.Length - 1);
@@ -856,13 +991,121 @@ public partial class CSkript
         var entries = new ListView(store, prefix).Entries().Select(e => e.value).ToList();
         entries.Sort((a, b) =>
         {
-            if (a is double da && b is double db) return da.CompareTo(db);
-            return string.Compare(Str(a), Str(b), StringComparison.OrdinalIgnoreCase);
+            int cmp = (a is double da && b is double db)
+                ? da.CompareTo(db)
+                : string.Compare(Str(a), Str(b), StringComparison.OrdinalIgnoreCase);
+            return desc ? -cmp : cmp;
         });
         removeVar(key, context);
         for (int i = 0; i < entries.Count; i++)
             store[prefix + (i + 1)] = entries[i];
         markDirty(key);
+    }
+
+    private void doReverseList(string rest, ScriptContext context)
+    {
+        string arg = rest.Trim();
+        if (!arg.StartsWith("{")) throw new Exception("usage: reverse {list::*}");
+        string key = varKey(arg, context);
+        if (!key.EndsWith("::*")) return;
+        string prefix = key.Substring(0, key.Length - 1);
+        var store = storeFor(key, context);
+        var entries = new ListView(store, prefix).Entries().Select(e => e.value).ToList();
+        entries.Reverse();
+        removeVar(key, context);
+        for (int i = 0; i < entries.Count; i++)
+            store[prefix + (i + 1)] = entries[i];
+        markDirty(key);
+    }
+
+    private void doSplit(string rest, ScriptContext context)
+    {
+        var (srcExpr, afterSrc) = SplitFirst(rest, " by ");
+        if (afterSrc == null) throw new Exception("usage: split <string> by <sep> into {list::*}");
+        var (sepExpr, destExpr) = SplitFirst(afterSrc, " into ");
+        if (destExpr == null || !destExpr.Trim().StartsWith("{"))
+            throw new Exception("usage: split <string> by <sep> into {list::*}");
+        string src = evalStr(srcExpr, context);
+        string sep = evalStr(sepExpr, context);
+        string key = varKey(destExpr.Trim(), context);
+        if (!key.EndsWith("::*")) return;
+        removeVar(key, context);
+        string prefix = key.Substring(0, key.Length - 1);
+        var store = storeFor(key, context);
+        var parts = sep.Length == 0 ? src.Select(c => c.ToString()).ToArray() : src.Split(sep);
+        for (int i = 0; i < parts.Length; i++)
+            store[prefix + (i + 1)] = parts[i];
+        markDirty(key);
+    }
+
+    private void doCreate(string rest, ScriptContext context)
+    {
+        string body = rest.Trim();
+        if (!body.ToLower().StartsWith("menu "))
+            throw new Exception("usage: create menu \"<name>\" titled \"<title>\"");
+        body = body.Substring("menu ".Length).Trim();
+        var (nameExpr, titleExpr) = SplitFirst(body, " titled ");
+        string name = evalStr(nameExpr, context);
+        string title = titleExpr != null ? evalStr(titleExpr, context) : name;
+        menuDefs[name] = new MenuDef { Name = name, Title = title, Source = context.Source };
+    }
+
+    private void doGlow(string rest, ScriptContext context)
+    {
+        string body = rest.Trim();
+        string? scopeText = null;
+        CCSPlayerController? viewer = null;
+        int range = 5000;
+
+        var (beforeFor, forPart) = SplitFirst(body, " for ");
+        if (forPart != null)
+        {
+            body = beforeFor;
+            string lowFor = forPart.Trim().ToLower();
+            if (lowFor is "all" or "everyone" or "enemies" or "enemy" or "teammates" or "team" or "allies")
+                scopeText = lowFor;
+            else
+                viewer = toController(eval(forPart, context));
+        }
+
+        var (beforeRange, rangePart) = SplitFirst(body, " range ");
+        if (rangePart != null)
+        {
+            body = beforeRange;
+            range = ToInt(eval(rangePart, context));
+        }
+
+        var (whoExpr, colorPart) = SplitFirst(body, " color ");
+        int r = 255, g = 255, b = 255;
+        if (colorPart != null)
+        {
+            var rgb = colorPart.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (rgb.Length >= 3)
+            {
+                r = ToInt(eval(rgb[0], context));
+                g = ToInt(eval(rgb[1], context));
+                b = ToInt(eval(rgb[2], context));
+            }
+        }
+        else
+        {
+            whoExpr = body;
+        }
+
+        if (toController(eval(whoExpr, context)) is CCSPlayerController target && target.IsValid)
+            setEntityGlow(target, r, g, b, range, scopeText, viewer);
+    }
+
+    private void doUnglow(string rest, ScriptContext context)
+    {
+        string arg = rest.Trim();
+        if (arg.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            clearAllGlows();
+            return;
+        }
+        if (toController(eval(arg, context)) is CCSPlayerController target && target.IsValid)
+            removeEntityGlow(target);
     }
 
     private void doShuffleList(string rest, ScriptContext context)
@@ -1010,8 +1253,11 @@ public partial class CSkript
                 foreach (var h in weapons.ToList())
                 {
                     var w = h.Value;
-                    if (w != null && w.IsValid && !w.DesignerName.Contains("knife"))
+                    if (w != null && w.IsValid && !w.DesignerName.Contains("knife") && !w.DesignerName.Contains("c4"))
+                    {
+                        pAll.ExecuteClientCommand($"use {w.DesignerName}");
                         pAll.DropActiveWeapon();
+                    }
                 }
             }
             return;
@@ -1481,7 +1727,53 @@ public partial class CSkript
 
     private void doVisibility(string rest, ScriptContext context, bool hidden)
     {
-        setEntityInvisible(eval(rest.Trim(), context), hidden);
+        string body = rest.Trim();
+        string low = body.ToLower();
+
+        if (low.StartsWith("glow of "))
+        {
+            string glowBody = body.Substring("glow of ".Length);
+            var (whoExpr, viewerExpr) = hidden ? SplitFirst(glowBody, " from ") : SplitFirst(glowBody, " to ");
+            if (viewerExpr == null) throw new Exception(hidden ? "usage: hide glow of <target> from <viewer|all|enemies|teammates>" : "usage: show glow of <target> to <viewer|all|enemies|teammates>");
+            var target = toController(eval(whoExpr, context));
+            if (target == null || !target.IsValid || !glowEntries.TryGetValue(target.Slot, out var entry))
+                return;
+            string vLow = viewerExpr.Trim().ToLower();
+            if (vLow is "all" or "everyone" or "enemies" or "enemy" or "teammates" or "team" or "allies")
+                applyGlowViewer(entry, vLow, null, !hidden);
+            else
+                applyGlowViewer(entry, null, toController(eval(viewerExpr, context)), !hidden);
+            return;
+        }
+
+        if (hidden)
+        {
+            var (whoExpr, fromExpr) = SplitFirst(body, " from ");
+            if (fromExpr != null)
+            {
+                string fLow = fromExpr.Trim().ToLower();
+                if (fLow is "all" or "everyone" or "enemies" or "enemy" or "teammates" or "team" or "allies")
+                    hideTargetFrom(eval(whoExpr, context), fLow, null);
+                else
+                    hideTargetFrom(eval(whoExpr, context), "", toController(eval(fromExpr, context)));
+                return;
+            }
+        }
+        else
+        {
+            var (whoExpr, toExpr) = SplitFirst(body, " to ");
+            if (toExpr != null)
+            {
+                string tLow = toExpr.Trim().ToLower();
+                if (tLow is "all" or "everyone" or "enemies" or "enemy" or "teammates" or "team" or "allies")
+                    showTargetTo(eval(whoExpr, context), tLow, null);
+                else
+                    showTargetTo(eval(whoExpr, context), "", toController(eval(toExpr, context)));
+                return;
+            }
+        }
+
+        setEntityInvisible(eval(body, context), hidden);
     }
 
     private void doScale(string rest, ScriptContext context)
@@ -2159,7 +2451,7 @@ public partial class CSkript
         }
 
         string name = evalStr(namePart, context);
-        double secs = parseDuration(schedPart.Trim());
+        double secs = parseDuration(expand(schedPart.Trim(), context));
         var snap = snapshotContext(context);
         var body = stmt.Children;
 
@@ -2194,6 +2486,24 @@ public partial class CSkript
         if (arg.Equals("chat", StringComparison.OrdinalIgnoreCase))
         {
             context.ChatCancelled = true;
+            return;
+        }
+
+        if (arg.Equals("event", StringComparison.OrdinalIgnoreCase))
+        {
+            context.EventCancelled = true;
+            return;
+        }
+
+        if (arg.Equals("command", StringComparison.OrdinalIgnoreCase))
+        {
+            context.CommandCancelled = true;
+            return;
+        }
+
+        if (arg.Equals("output", StringComparison.OrdinalIgnoreCase))
+        {
+            context.OutputCancelled = true;
             return;
         }
 
@@ -2256,54 +2566,58 @@ public partial class CSkript
         if (!menuDefs.TryGetValue(name, out var def))
             return;
         if (toController(eval(forExpr, context)) is CCSPlayerController player && player.IsValid)
-            openMenu(def, player, mode);
+            openMenu(def, player, mode, context);
     }
 
-    private void openMenu(MenuDef def, CCSPlayerController player, string mode)
+    private void openMenu(MenuDef def, CCSPlayerController player, string mode, ScriptContext callerCtx)
     {
+        string title = expand(def.Title, callerCtx);
         if (mode == "html")
         {
-            var menu = new CenterHtmlMenu(def.Title, this);
+            var menu = new CenterHtmlMenu(title, this);
             foreach (var opt in def.Options)
             {
-                var body = opt.Body;
+                var captured = opt;
                 string src = def.Source;
-                menu.AddMenuOption(opt.Display, (p, o) => runMenuOption(body, p, src), false);
+                menu.AddMenuOption(expand(captured.Display, callerCtx), (p, o) => runMenuOption(captured, p, src), false);
             }
             MenuManager.OpenCenterHtmlMenu(this, player, menu);
         }
         else if (mode == "console")
         {
-            var menu = new ConsoleMenu(def.Title);
+            var menu = new ConsoleMenu(title);
             foreach (var opt in def.Options)
             {
-                var body = opt.Body;
+                var captured = opt;
                 string src = def.Source;
-                menu.AddMenuOption(opt.Display, (p, o) => runMenuOption(body, p, src), false);
+                menu.AddMenuOption(expand(captured.Display, callerCtx), (p, o) => runMenuOption(captured, p, src), false);
             }
             MenuManager.OpenConsoleMenu(player, menu);
         }
         else
         {
-            var menu = new ChatMenu(def.Title);
+            var menu = new ChatMenu(title);
             foreach (var opt in def.Options)
             {
-                var body = opt.Body;
+                var captured = opt;
                 string src = def.Source;
-                menu.AddMenuOption(opt.Display, (p, o) => runMenuOption(body, p, src), false);
+                menu.AddMenuOption(expand(captured.Display, callerCtx), (p, o) => runMenuOption(captured, p, src), false);
             }
             MenuManager.OpenChatMenu(player, menu);
         }
     }
 
-    private void runMenuOption(List<Stmt> body, CCSPlayerController player, string source)
+    private void runMenuOption(MenuOption opt, CCSPlayerController player, string source)
     {
         var context = new ScriptContext { Player = player, Source = source };
         context.Binds["player"] = player;
         context.Binds["sender"] = player;
         try
         {
-            runBlock(body, context);
+            if (opt.CallbackFunc != null)
+                invokeFunction(opt.CallbackFunc, opt.CallbackArgs ?? new List<object?>(), context);
+            else
+                runBlock(opt.Body, context);
         }
         catch (Exception e)
         {

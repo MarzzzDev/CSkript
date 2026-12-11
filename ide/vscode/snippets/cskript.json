@@ -1,0 +1,192 @@
+{
+    "Command": {
+        "prefix": "cmd",
+        "body": [
+            "command \"${1:name}\":",
+            "    if sender is not valid then stop",
+            "    $0"
+        ],
+        "description": "Define a CSkript command (!name, /name, css_name)"
+    },
+    "Command With Aliases": {
+        "prefix": "cmda",
+        "body": [
+            "command \"${1:name}\" with aliases \"${2:alias1}\", \"${3:alias2}\":",
+            "    if sender is not valid then stop",
+            "    $0"
+        ],
+        "description": "Define a CSkript command with aliases"
+    },
+    "Event": {
+        "prefix": "on",
+        "body": [
+            "on ${1:player death}:",
+            "    $0"
+        ],
+        "description": "Hook a CS2 game event or listener"
+    },
+    "Pre-Event": {
+        "prefix": "onpre",
+        "body": [
+            "on pre ${1:player team}:",
+            "    dont broadcast",
+            "    $0"
+        ],
+        "description": "Pre-hook a CS2 game event (supports cancel event / dont broadcast)"
+    },
+    "Command Listener": {
+        "prefix": "oncmd",
+        "body": [
+            "on command \"${1:jointeam}\":",
+            "    if player is not valid then stop",
+            "    $0"
+        ],
+        "description": "Intercept a built-in CS2 command (supports cancel command)"
+    },
+    "Entity Output": {
+        "prefix": "onout",
+        "body": [
+            "on entity output \"${1:OnPressed}\" of \"${2:func_button}\":",
+            "    $0"
+        ],
+        "description": "Hook a Source 2 entity I/O output"
+    },
+    "Unload Trigger": {
+        "prefix": "unload",
+        "body": [
+            "on unload:",
+            "    $0"
+        ],
+        "description": "Cleanup hook that runs before reload or plugin unload"
+    },
+    "Options Block": {
+        "prefix": "options",
+        "body": [
+            "options:",
+            "    ${1:prefix}: \"${2:[Server]}\"",
+            "    $0"
+        ],
+        "description": "File-scoped compile-time options ({@name})"
+    },
+    "Function": {
+        "prefix": "func",
+        "body": [
+            "function \"${1:name}\":",
+            "    set {_p} to arg 1",
+            "    $0"
+        ],
+        "description": "Define a reusable CSkript function"
+    },
+    "Menu": {
+        "prefix": "menu",
+        "body": [
+            "menu \"${1:name}\":",
+            "    title: \"${2:Menu Title}\"",
+            "    option \"${3:Option 1}\":",
+            "        $0"
+        ],
+        "description": "Define an in-game chat/HTML/console menu"
+    },
+    "Dynamic Menu": {
+        "prefix": "dynmenu",
+        "body": [
+            "create menu \"${1:players}\" titled \"${2:Pick a player}\"",
+            "loop all alive players:",
+            "    add option \"%loop-player's name%\" to menu \"${1:players}\" running \"${3:on_pick}\" with loop-player",
+            "open html menu \"${1:players}\" for ${4:sender}"
+        ],
+        "description": "Build and open a dynamic runtime menu"
+    },
+    "Every Timer": {
+        "prefix": "every",
+        "body": [
+            "every ${1:1} ${2|seconds,ticks,minutes,ms|}:",
+            "    $0"
+        ],
+        "description": "Repeating timer trigger"
+    },
+    "After Delay": {
+        "prefix": "after",
+        "body": [
+            "after ${1:1} ${2|seconds,ticks,ms|}:",
+            "    $0"
+        ],
+        "description": "One-shot delayed block"
+    },
+    "Loop All Players": {
+        "prefix": "loop",
+        "body": [
+            "loop all ${1|players,alive players,dead players,terrorists,counter-terrorists,bots,humans|}:",
+            "    $0"
+        ],
+        "description": "Loop over players (binds loop-player)"
+    },
+    "Loop Within Radius": {
+        "prefix": "looprad",
+        "body": [
+            "loop alive players within ${1:250} of ${2:sender's origin}:",
+            "    $0"
+        ],
+        "description": "Loop players within radius (binds loop-player, loop-distance)"
+    },
+    "Cooldown Check & Set": {
+        "prefix": "cd",
+        "body": [
+            "if cooldown \"${1:ability}\" of ${2:sender} is active then stop",
+            "set cooldown \"${1:ability}\" of ${2:sender} to ${3:3} seconds",
+            "$0"
+        ],
+        "description": "Check and apply a per-player cooldown"
+    },
+    "Player Glow": {
+        "prefix": "glow",
+        "body": [
+            "glow ${1:player} color ${2:0} ${3:255} ${4:60} range ${5:5000} for ${6|enemies,all,teammates|}"
+        ],
+        "description": "Apply server-side glow outline to a player"
+    },
+    "Per-Player Hide": {
+        "prefix": "hidefrom",
+        "body": [
+            "hide ${1:player} from ${2|enemies,all,teammates|}"
+        ],
+        "description": "Hide a player or entity via CheckTransmit"
+    },
+    "Split String": {
+        "prefix": "split",
+        "body": [
+            "split ${1:arg-string} by \"${2:,}\" into {${3:_parts}::*}"
+        ],
+        "description": "Split a string into a list variable"
+    },
+    "Spawn Particle": {
+        "prefix": "particle",
+        "body": [
+            "spawn particle \"${1:particles/explosions_fx/explosion_c4_500.vpcf}\" at ${2:sender's origin} for ${3:3} seconds"
+        ],
+        "description": "Spawn a CS2 particle effect"
+    },
+    "Play Sound": {
+        "prefix": "sound",
+        "body": [
+            "play sound \"${1:sounds/weapons/hegrenade/hegrenade_detonate_02.vsnd}\" volume ${2:0.8} at ${3:sender's origin}"
+        ],
+        "description": "Play a CS2 sound effect"
+    },
+    "Draw Beam": {
+        "prefix": "beam",
+        "body": [
+            "draw beam from ${1:sender's eye position} to ${2:victim's origin} width ${3:3} color ${4:255 80 80} for ${5:0.5} seconds"
+        ],
+        "description": "Draw a 3D beam between two points"
+    },
+    "Raytrace": {
+        "prefix": "trace",
+        "body": [
+            "set {_hit} to trace from ${1:sender's eye position} to ${2:sender's eye position + forward vector of sender * 1000} ignoring ${3:sender}",
+            "if {_hit}'s hit is true:",
+            "    $0"
+        ],
+        "description": "Raytrace in 3D world space"
+    }
+}

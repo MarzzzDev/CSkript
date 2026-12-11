@@ -30,6 +30,17 @@ dotnet build -c Release
 built-in commands:
 - `css_cskreload` - reloads all `.cskript` files
 - `!cskript` / `css_cskript` - opens the in-game control panel (needs `@css/root`), or prints loaded counts in server console
+- `css_cskperf [on|off|reset]` - lightweight opt-in trigger performance profiler (zero overhead when off)
+
+### VS Code Extension
+
+install the bundled VS Code extension (`ide/cskript-vscode.vsix`) for full syntax highlighting, context-aware IntelliSense (all 272 events, listeners, properties, weapons, permissions, convars, maps, sounds, particles, and your file's functions/menus/variables/options), multi-word hover docs, Go-to-Definition, Document Outline, snippets, and live diagnostics:
+
+```bash
+code --install-extension ide/cskript-vscode.vsix
+```
+
+(or run `ide/install.ps1` on Windows.)
 
 ---
 
@@ -71,8 +82,11 @@ divide {score} by 2
 
 add "ak47" to {_guns::*}
 remove "ak47" from {_guns::*}
-sort {_guns::*}
+sort {_guns::*}                # also: sort {_guns::*} descending
+reverse {_guns::*}
 shuffle {_guns::*}
+split "a,b,c" by "," into {_parts::*}
+set {_first} to first element of {_guns::*}   # also: last / random element of
 loop {-kills::*}:
     # loop-index = key, loop-value = value
     broadcast " %loop-index% has %loop-value% kills"
@@ -173,6 +187,11 @@ same `on <name>:` syntax:
 - `on server pre fatal shutdown` / `on update when not in game` (`frame time`)
 - `on con var changed` (`convar`, `value`)
 - `on game server steam api activated` / `on game server steam api deactivated` / `on metamod all plugins loaded`
+- `on pre <event>:` - pre-hook any of the 272 game events; supports `cancel event` and `dont broadcast`
+- `on command "<cmd>":` - intercept any built-in CS2 command (`jointeam`, `drop`, `kill`, etc.); supports `cancel command`
+- `on entity output "<output>" of "<classname>":` - hook Source 2 entity I/O (`activator`, `caller`, `output`, `delay`, `cancel output`)
+- `on custom event "<name>":` - cross-script events fired via `call event "<name>" [with <args>]`
+- `on unload:` - cleanup hook that runs before reload or plugin unload
 - `on start touch` (`entity 1`, `entity 2`)
 
 ---
@@ -195,7 +214,7 @@ command "give":
 - `arg 1`, `arg 2`, etc = individual args.
 - permission check is just `if sender does not have permission "@flag": stop`.
 
-commands auto-register as `!name`, `/name` and `css_name`.
+commands auto-register as `!name`, `/name` and `css_name`. you can also attach aliases on the header: `command "xray" with aliases "wh", "esp":`.
 
 ---
 
@@ -203,7 +222,7 @@ commands auto-register as `!name`, `/name` and `css_name`.
 
 ```
 # run once later
-after 3 seconds:
+after 3 seconds:               # also supports dynamic durations: after {_delay} seconds:
     broadcast " 3 seconds passed"
 
 # repeating trigger
@@ -251,7 +270,7 @@ if arg-string is "on":
 if freeze period is false:
 ```
 
-words you can use after `is` / `is not`: `valid`, `set`, `null`, `true`, `false`, `dead`, `alive`, `connected`, `bot`, `human`, `frozen`, `scoped`, `ducking`, `muted`, `gagged`, `empty`, `a number`.
+words you can use after `is` / `is not`: `valid`, `set`, `null`, `true`, `false`, `dead`, `alive`, `connected`, `bot`, `human`, `frozen`, `scoped`, `ducking`, `muted`, `gagged`, `glowing`, `hidden`, `empty`, `a number`.
 
 buttons for `is holding`: `attack`, `attack2`, `jump`, `duck`, `use`, `reload`, `speed`, `forward`, `back`, `left`, `right`, `score`, `inspect`.
 
@@ -297,6 +316,7 @@ loop 8 times:                    # loop-number is 1..8
 loop {-kills::*}:                # loop-index, loop-value
 while {_i} < 10:
     add 1 to {_i}
+    if {_i} = 5 then break       # break / exit loop exits only the enclosing loop; continue skips to next iteration
 ```
 
 you can also register custom entity groups with `register <name> with handle ..., <field> ...` and loop over them (`loop all <names>:`) - check `scripts/knife.cskript` to see how thrown knives use it.
@@ -362,6 +382,14 @@ world, convars, perms & match control:
 ```
 color entity to 255 80 80 [200]
 hide entity / show entity
+hide player from enemies|all|teammates|<viewer>   # CheckTransmit per-player invisibility (hides pawn + weapons)
+show player to enemies|all|teammates|<viewer>
+clear visibility of player / clear all visibility
+glow player color 0 255 0 [range 5000] [for all|enemies|teammates|<viewer>]
+unglow player / unglow all
+show glow of target to all|enemies|teammates|<viewer>
+hide glow of target from all|enemies|teammates|<viewer>
+set glow viewer player to true|false
 scale entity to 1.5
 set model of entity to "models/..."
 parent entity to target / unparent entity
@@ -448,7 +476,16 @@ command "buy":
     open menu "guns" for sender
 ```
 
-`open menu ...` is the chat menu. want the fancy center screen whatever one? `open html menu "guns" for sender`. there's also `open console menu "guns" for sender` and `close menu for sender`.
+`open menu ...` is the chat menu. want the fancy center screen whatever one? `open html menu "guns" for sender`. there's also `open console menu "guns" for sender` and `close menu for sender`. titles and option labels expand `%expr%` / `{var}` when opened.
+
+you can also build menus dynamically at runtime:
+
+```
+create menu "players" titled "Pick a player"
+loop all alive players:
+    add option "%loop-player's name%" to menu "players" running "slap_target" with loop-player
+open html menu "players" for sender
+```
 
 ---
 
@@ -493,7 +530,7 @@ play sound "..." volume 0.3 to all
 play sound "..." volume 0.5 at pos
 play sound "SoundEventName" volume 0.8 on entity   # 3D world sound on an entity
 
-set {_hit} to trace from player's eye position to vector(0,0,0)
+set {_hit} to trace from player's eye position to vector(0,0,0) [ignoring player]
 if {_hit}'s hit is true:
     send chat " hit something at %{_hit}'s point%" to player
 

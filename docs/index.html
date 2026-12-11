@@ -19,7 +19,7 @@
     <header class="header">
         <div class="header-left">
             <a class="logo-link" href="#intro"><img class="logo-img" src="logo.png" alt="CSkript"></a>
-            <span class="ver-tag">v2.0.11</span>
+            <span class="ver-tag">v2.1.0</span>
         </div>
 
         <div class="search-wrap">
@@ -84,7 +84,7 @@
                 <p>That gives you <code>!hello</code> and <code>/hello</code> in chat plus <code>css_hello</code> in console. Save the file and it loads right away without restarting the server.</p>
 
                 <div class="note">
-                    Built-in commands: <code>css_cskreload</code> reloads all scripts, and <code>!cskript</code> (needs <code>@css/root</code>) opens the in-game menu to toggle scripts on/off.
+                    Built-in commands: <code>css_cskreload</code> reloads all scripts, <code>!cskript</code> (needs <code>@css/root</code>) opens the in-game menu to toggle scripts on/off, and <code>css_cskperf</code> toggles the lightweight trigger profiler.
                 </div>
             </section>
 
@@ -163,7 +163,17 @@ on player take damage:
 
             <section id="ide">
                 <h2>VS Code Extension</h2>
-                <p>Coming soon.</p>
+                <p>Write <code>.cskript</code> and <code>.cskript.disabled</code> files with full editor support:</p>
+                <ul>
+                    <li><strong>Rich syntax highlighting</strong> — distinct colors for triggers, event names, aliases, variables (<code>{@opt}</code>, <code>{_local}</code>, <code>{-global}</code>, <code>{saved}</code>), inline <code>%expr%</code> interpolations, chat color codes, properties, casts, units, and effects.</li>
+                    <li><strong>Context-aware IntelliSense</strong> — autocompletes all 272 CS2 events &amp; listeners after <code>on</code> / <code>on pre</code>, built-in commands after <code>on command</code>, entity outputs, 100+ properties after <code>'s</code>, conditions after <code>is</code>, weapons, permissions, ConVars, maps, schema classes, sounds, particles, and your own functions, menus, variables, and options.</li>
+                    <li><strong>Navigation &amp; docs</strong> — multi-word hover docs, Go-to-Definition (<code>F12</code>) for functions/menus/options, Document Outline (<code>Ctrl+Shift+O</code>), 20+ snippets, and live diagnostics for missing colons and undefined <code>{@option}</code> keys.</li>
+                </ul>
+                <h3>Install</h3>
+                <div class="code-block">
+<pre><code>code --install-extension ide/cskript-vscode.vsix</code></pre>
+                </div>
+                <p>Or run <code>ide/install.ps1</code> (Windows) / drag <code>ide/cskript-vscode.vsix</code> into VS Code's Extensions panel.</p>
             </section>
 
             <section id="basics">
@@ -178,8 +188,12 @@ on player take damage:
                 <table>
                     <thead><tr><th>Trigger</th><th>What it does</th><th>Auto-bound variables</th></tr></thead>
                     <tbody>
-                        <tr><td><code>command "name":</code></td><td>Registers <code>!name</code>, <code>/name</code>, <code>css_name</code></td><td><code>sender</code>, <code>arg-count</code>, <code>arg-string</code>, <code>arg 1</code>, <code>arg 2</code>...</td></tr>
-                        <tr><td><code>on &lt;event&gt;:</code></td><td>Hooks any of the 272 CS2 events or 32 listeners</td><td><code>player</code>, <code>victim</code>, <code>attacker</code>, + event fields</td></tr>
+                        <tr><td><code>command "name" [with aliases "a", "b"]:</code></td><td>Registers <code>!name</code>, <code>/name</code>, <code>css_name</code> (plus aliases)</td><td><code>sender</code>, <code>arg-count</code>, <code>arg-string</code>, <code>arg 1</code>, <code>arg 2</code>...</td></tr>
+                        <tr><td><code>on [pre] &lt;event&gt;:</code></td><td>Hooks any of the 272 CS2 events or 32 listeners (<code>pre</code> supports <code>cancel event</code> / <code>dont broadcast</code>)</td><td><code>player</code>, <code>victim</code>, <code>attacker</code>, + event fields</td></tr>
+                        <tr><td><code>on command "cmd":</code></td><td>Intercepts built-in CS2 commands (supports <code>cancel command</code>)</td><td><code>player</code>, <code>command</code>, <code>arg-string</code>, <code>arg 1</code>...</td></tr>
+                        <tr><td><code>on entity output "out" of "cls":</code></td><td>Hooks Source 2 entity I/O outputs (supports <code>cancel output</code>)</td><td><code>activator</code>, <code>caller</code>, <code>output</code>, <code>delay</code></td></tr>
+                        <tr><td><code>on custom event "name":</code></td><td>Cross-script event fired with <code>call event "name" [with ...]</code></td><td><code>player</code>, <code>arg 1</code>, <code>arg 2</code>...</td></tr>
+                        <tr><td><code>on load:</code> / <code>on unload:</code></td><td>Runs on script load/reload and before unload/reload</td><td>none</td></tr>
                         <tr><td><code>every &lt;N&gt; seconds:</code></td><td>Repeating timer (<code>ms</code>, <code>ticks</code>, <code>seconds</code>, <code>minutes</code>, <code>hours</code>)</td><td>none</td></tr>
                         <tr><td><code>every tick:</code></td><td>Runs every server tick (64/sec)</td><td>none</td></tr>
                         <tr><td><code>function "name":</code></td><td>Reusable function called via <code>call "name" with ...</code></td><td><code>arg 1</code>, <code>arg 2</code>... (supports <code>return</code>)</td></tr>
@@ -213,8 +227,11 @@ divide {score} by 2
 
 add "ak47" to {_guns::*}
 remove "ak47" from {_guns::*}
-sort {_guns::*}
+sort {_guns::*} [descending]
+reverse {_guns::*}
 shuffle {_guns::*}
+split "a,b,c" by "," into {_parts::*}
+set {_pick} to random element of {_guns::*}   # also: first / last element of
 set {_n} to size of {_guns::*}
 set {_txt} to join {_guns::*} with ", "
 clear {_guns::*}
@@ -247,7 +264,7 @@ else send chat " full hp" to sender</code></pre>
                 </div>
 
                 <h3>State &amp; Check Keywords</h3>
-                <div class="prop-list">is valid, is set, is null, is true / false, is alive / dead, is connected, is bot / human, is frozen, is scoped, is ducking, is muted / gagged, is on ground, is in air, is in buyzone, is empty, is a number, is holding &lt;btn&gt;, has permission "@flag", is in group "#grp", can target &lt;p&gt;, has weapon "weapon_...", contains "x", starts with "x", ends with "x"</div>
+                <div class="prop-list">is valid, is set, is null, is true / false, is alive / dead, is connected, is bot / human, is frozen, is scoped, is ducking, is muted / gagged, is glowing, is hidden, is on ground, is in air, is in buyzone, is empty, is a number, is holding &lt;btn&gt;, has permission "@flag", is in group "#grp", can target &lt;p&gt;, has weapon "weapon_...", contains "x", starts with "x", ends with "x"</div>
                 <p><strong>Buttons for <code>is holding</code>:</strong> <code>attack</code>, <code>attack2</code>, <code>jump</code>, <code>duck</code>, <code>use</code>, <code>reload</code>, <code>speed</code>, <code>forward</code>, <code>back</code>, <code>left</code>, <code>right</code>, <code>score</code>, <code>inspect</code>.</p>
             </section>
 
@@ -264,7 +281,7 @@ loop all entities of "chicken":          # filtered by designer name
 loop players within 300 of pos:          # also: alive players / entities (binds loop-distance)
 loop 8 times:                            # loop-number (1..8)
 loop {-kills::*}:                        # loop-index, loop-value
-while {_i} &lt; 10:                         # max 10,000 iterations
+while {_i} &lt; 10:                         # max 10,000 iterations; supports break / exit loop / continue
     add 1 to {_i}</code></pre>
                 </div>
 
@@ -311,7 +328,12 @@ command "boost":
         give named item "weapon_awp" to player
 
 command "buy":
-    open menu "guns" for sender          # also: open html menu / open console menu / close menu</code></pre>
+    open menu "guns" for sender          # also: open html menu / open console menu / close menu
+
+create menu "players" titled "Online (%player count%)"
+loop all alive players:
+    add option "%loop-player's name%" to menu "players" running "pick_player" with loop-player
+open html menu "players" for sender</code></pre>
                 </div>
             </section>
 
@@ -403,12 +425,20 @@ play sound "SoundEventName" volume 0.8 on entity
 draw beam from p1 to p2 width 3 color 255 0 0 for 5 seconds
 draw text "hello" at pos size 42 color 255 255 255 for 5 seconds
 
-set {_hit} to trace from player's eye position to vector(0, 0, 0)
+set {_hit} to trace from player's eye position to vector(0, 0, 0) [ignoring player]
 if {_hit}'s hit is true:
     send chat " hit at %{_hit}'s point%" to player
 
 color entity to 255 80 80 [200]
 hide entity / show entity
+hide player from enemies|all|teammates|viewer
+show player to enemies|all|teammates|viewer
+clear visibility of player / clear all visibility
+glow player color 0 255 0 [range 5000] [for all|enemies|teammates|viewer]
+unglow player / unglow all
+show glow of target to all|enemies|teammates|viewer
+hide glow of target from all|enemies|teammates|viewer
+set glow viewer player to true|false
 scale entity to 1.5
 set model of entity to "models/..."
 parent entity to target / unparent entity

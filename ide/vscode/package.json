@@ -1,0 +1,47 @@
+{
+    "name": "cskript",
+    "displayName": "CSkript",
+    "description": "Syntax highlighting, IntelliSense autocomplete, hover docs, and snippets for CSkript (.cskript / .cskript.disabled) on CS2 / CounterStrikeSharp.",
+    "version": "2.1.0",
+    "publisher": "marzzzdev",
+    "engines": {
+        "vscode": "^1.75.0"
+    },
+    "categories": [
+        "Programming Languages",
+        "Snippets"
+    ],
+    "activationEvents": [
+        "onLanguage:cskript"
+    ],
+    "main": "./extension.js",
+    "contributes": {
+        "languages": [
+            {
+                "id": "cskript",
+                "aliases": [
+                    "CSkript",
+                    "cskript"
+                ],
+                "extensions": [
+                    ".cskript",
+                    ".cskript.disabled"
+                ],
+                "configuration": "./language-configuration.json"
+            }
+        ],
+        "grammars": [
+            {
+                "language": "cskript",
+                "scopeName": "source.cskript",
+                "path": "./syntaxes/cskript.tmLanguage.json"
+            }
+        ],
+        "snippets": [
+            {
+                "language": "cskript",
+                "path": "./snippets/cskript.json"
+            }
+        ]
+    }
+}

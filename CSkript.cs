@@ -9,17 +9,18 @@ using CounterStrikeSharp.API.Modules.Menu;
 using CounterStrikeSharp.API.Modules.Utils;
 using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using CounterStrikeSharp.API.Modules.Timers;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using CsTimer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
 namespace CSkript;
 
-public enum TriggerKind { Tick, Interval, Load, Command, Event, StartTouch, Function }
+public enum TriggerKind { Tick, Interval, Load, Unload, Command, Event, PreEvent, StartTouch, Function, CommandListener, EntityOutput, CustomEvent }
 
 public enum StmtKind { Leaf, If, ElseIf, Else, Loop, While, NextFrame, NextWorldUpdate, RunOnTick, After, Timer }
 
-public enum Flow { Normal, Continue, Stop }
+public enum Flow { Normal, Continue, Break, Stop }
 
 public sealed class Stmt
 {
@@ -41,6 +42,8 @@ public sealed class Trigger
     public int Line;
     public string Source = "";
     public string Name = "";
+    public string SecondaryName = "";
+    public List<string>? Aliases;
     public double Interval;
 }
 
@@ -48,6 +51,8 @@ public sealed class MenuOption
 {
     public string Display = "";
     public List<Stmt> Body = new();
+    public string? CallbackFunc;
+    public List<object?>? CallbackArgs;
 }
 
 public sealed class MenuDef
@@ -71,6 +76,10 @@ public sealed class ScriptContext
     public string Source = "";
     public bool DamageCancelled;
     public bool ChatCancelled;
+    public bool EventCancelled;
+    public bool DontBroadcast;
+    public bool CommandCancelled;
+    public bool OutputCancelled;
     public object? ReturnValue;
     public Flow Flow = Flow.Normal;
     public int Depth;
@@ -79,7 +88,7 @@ public sealed class ScriptContext
 public partial class CSkript : BasePlugin
 {
     public override string ModuleName => "CSkript";
-    public override string ModuleVersion => "2.0.11";
+    public override string ModuleVersion => "2.1.0";
     public override string ModuleAuthor => "Marz";
     public override string ModuleDescription => "A Skript-style scripting engine for CounterStrikeSharp.";
 
@@ -89,18 +98,28 @@ public partial class CSkript : BasePlugin
     private readonly List<Trigger> tickTriggers = new();
     private readonly List<Trigger> intervalTriggers = new();
     private readonly List<Trigger> loadTriggers = new();
+    private readonly List<Trigger> unloadTriggers = new();
     private readonly List<Trigger> startTouchTriggers = new();
     private readonly Dictionary<string, List<Trigger>> eventTriggers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<Trigger>> preEventTriggers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<Trigger>> commandListenerTriggers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<Trigger>> entityOutputTriggers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<Trigger>> customEventTriggers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Trigger> commandTriggers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Trigger> functionTriggers = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> registeredCommands = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> hookedEvents = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> hookedPreEvents = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> hookedListeners = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> hookedCommandListeners = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> hookedEntityOutputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<CsTimer> intervalTimers = new();
     private readonly Dictionary<string, MenuDef> menuDefs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CsTimer> namedTimers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, double> cooldowns = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<ulong> gaggedPlayers = new();
+    private readonly Dictionary<string, (long ticks, long calls)> perfStats = new(StringComparer.OrdinalIgnoreCase);
+    private bool perfEnabled;
 
     private readonly Dictionary<string, object?> globals = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, object?> mem = new(StringComparer.OrdinalIgnoreCase);
@@ -136,7 +155,19 @@ public partial class CSkript : BasePlugin
         loadScripts();
 
         RegisterListener<Listeners.OnTick>(onGameTick);
-        RegisterListener<Listeners.OnMapStart>(_ => cachedGameRules = null);
+        RegisterListener<Listeners.CheckTransmit>(onCheckTransmit);
+        RegisterListener<Listeners.OnMapStart>(_ =>
+        {
+            cachedGameRules = null;
+            clearAllGlows();
+            clearAllVisibility();
+        });
+        RegisterListener<Listeners.OnClientDisconnect>(slot =>
+        {
+            removeEntityGlowBySlot(slot);
+            hiddenPlayers.Remove(slot);
+            globalGlowViewers.Remove(slot);
+        });
 
         AddCommandListener("say", onSayCommand, HookMode.Pre);
         AddCommandListener("say_team", onSayCommand, HookMode.Pre);
@@ -147,6 +178,46 @@ public partial class CSkript : BasePlugin
         {
             int count = reloadAll();
             info.ReplyToCommand($"CSkript reloaded {count} trigger(s).");
+        });
+
+        AddCommand("css_cskperf", "Toggle or view CSkript profiler", (player, info) =>
+        {
+            if (player != null && player.IsValid && !AdminManager.PlayerHasPermissions(player, "@css/root"))
+                return;
+            string arg = info.ArgString.Trim().ToLower();
+            if (arg == "on")
+            {
+                perfEnabled = true;
+                perfStats.Clear();
+                info.ReplyToCommand("CSkript profiler enabled.");
+                return;
+            }
+            if (arg == "off")
+            {
+                perfEnabled = false;
+                info.ReplyToCommand("CSkript profiler disabled.");
+                return;
+            }
+            if (arg == "reset")
+            {
+                perfStats.Clear();
+                info.ReplyToCommand("CSkript profiler reset.");
+                return;
+            }
+            if (!perfEnabled && perfStats.Count == 0)
+            {
+                perfEnabled = true;
+                info.ReplyToCommand("CSkript profiler enabled. Run css_cskperf again to view stats.");
+                return;
+            }
+            double freq = Stopwatch.Frequency / 1000.0;
+            info.ReplyToCommand($"CSkript profiler ({(perfEnabled ? "ON" : "OFF")}):");
+            foreach (var kv in perfStats.OrderByDescending(x => x.Value.ticks).Take(12))
+            {
+                double totalMs = kv.Value.ticks / freq;
+                double avgUs = kv.Value.calls > 0 ? (totalMs * 1000.0) / kv.Value.calls : 0;
+                info.ReplyToCommand($"  {kv.Key}: {totalMs:0.2}ms total ({kv.Value.calls} calls, {avgUs:0.1}us avg)");
+            }
         });
 
         AddCommand("css_cskript", "CSkript control panel", (player, info) =>
@@ -184,6 +255,9 @@ public partial class CSkript : BasePlugin
 
     public override void Unload(bool hotReload)
     {
+        runUnloadTriggers();
+        clearAllGlows();
+        clearAllVisibility();
         saveVariables();
 
         if (hooked)
@@ -200,14 +274,22 @@ public partial class CSkript : BasePlugin
         intervalTimers.Clear();
         cooldowns.Clear();
         hookedEvents.Clear();
+        hookedPreEvents.Clear();
         hookedListeners.Clear();
+        hookedCommandListeners.Clear();
+        hookedEntityOutputs.Clear();
         fileOptions.Clear();
 
         tickTriggers.Clear();
         intervalTriggers.Clear();
         loadTriggers.Clear();
+        unloadTriggers.Clear();
         startTouchTriggers.Clear();
         eventTriggers.Clear();
+        preEventTriggers.Clear();
+        commandListenerTriggers.Clear();
+        entityOutputTriggers.Clear();
+        customEventTriggers.Clear();
         commandTriggers.Clear();
         functionTriggers.Clear();
         menuDefs.Clear();
@@ -219,9 +301,16 @@ public partial class CSkript : BasePlugin
         PendingFakeKills.Clear();
         exprCache.Clear();
         templateCache.Clear();
+        perfStats.Clear();
         cachedGameRules = null;
         scriptWatcher?.Dispose();
         scriptWatcher = null;
+    }
+
+    private void runUnloadTriggers()
+    {
+        foreach (var trigger in unloadTriggers)
+            runTrigger(trigger, new ScriptContext());
     }
 
     private HookResult onSayCommand(CCSPlayerController? player, CommandInfo info)
@@ -308,7 +397,10 @@ public partial class CSkript : BasePlugin
 
     private void registerGeneric<T>(HookMode mode) where T : GameEvent
     {
-        RegisterEventHandler<T>(onScriptEvent<T>, mode);
+        if (mode == HookMode.Pre)
+            RegisterEventHandler<T>(onScriptPreEvent<T>, HookMode.Pre);
+        else
+            RegisterEventHandler<T>(onScriptEvent<T>, HookMode.Post);
     }
 
     private HookResult onScriptEvent<T>(T e, GameEventInfo info) where T : GameEvent
@@ -318,6 +410,36 @@ public partial class CSkript : BasePlugin
             foreach (var trigger in list)
                 runTrigger(trigger, buildEventcontext(e));
         return HookResult.Continue;
+    }
+
+    private HookResult onScriptPreEvent<T>(T e, GameEventInfo info) where T : GameEvent
+    {
+        string key = spacedLower(typeof(T).Name.Substring("Event".Length));
+        bool cancelled = false;
+        bool noBroadcast = false;
+        if (preEventTriggers.TryGetValue(key, out var preList))
+        {
+            foreach (var trigger in preList)
+            {
+                var ctx = buildEventcontext(e);
+                runTrigger(trigger, ctx);
+                if (ctx.EventCancelled) cancelled = true;
+                if (ctx.DontBroadcast) noBroadcast = true;
+            }
+        }
+        if (key == "player death" && eventTriggers.TryGetValue(key, out var deathList))
+        {
+            foreach (var trigger in deathList)
+            {
+                var ctx = buildEventcontext(e);
+                runTrigger(trigger, ctx);
+                if (ctx.EventCancelled) cancelled = true;
+                if (ctx.DontBroadcast) noBroadcast = true;
+            }
+        }
+        if (noBroadcast || cancelled)
+            info.DontBroadcast = true;
+        return cancelled ? HookResult.Handled : HookResult.Continue;
     }
 
     private (PropertyInfo prop, string key)[] getEventProps(Type type)
@@ -403,18 +525,109 @@ public partial class CSkript : BasePlugin
     {
         foreach (var name in eventTriggers.Keys)
         {
-            if (!EventTypeByName.TryGetValue(name, out var type) || !hookedEvents.Add(name))
+            if (!EventTypeByName.TryGetValue(name, out var type))
                 continue;
-            var mode = name == "player death" ? HookMode.Pre : HookMode.Post;
+            if (name == "player death")
+            {
+                if (!hookedPreEvents.Add(name)) continue;
+                try
+                {
+                    typeof(CSkript).GetMethod(nameof(registerGeneric), BindingFlags.NonPublic | BindingFlags.Instance)!
+                        .MakeGenericMethod(type).Invoke(this, new object[] { HookMode.Pre });
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"CSkript failed to hook event '{name}': {ex.Message}");
+                }
+                continue;
+            }
+            if (!hookedEvents.Add(name))
+                continue;
             try
             {
                 typeof(CSkript).GetMethod(nameof(registerGeneric), BindingFlags.NonPublic | BindingFlags.Instance)!
-                    .MakeGenericMethod(type).Invoke(this, new object[] { mode });
+                    .MakeGenericMethod(type).Invoke(this, new object[] { HookMode.Post });
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"CSkript failed to hook event '{name}': {ex.Message}");
             }
+        }
+
+        foreach (var name in preEventTriggers.Keys)
+        {
+            if (!EventTypeByName.TryGetValue(name, out var type) || !hookedPreEvents.Add(name))
+                continue;
+            try
+            {
+                typeof(CSkript).GetMethod(nameof(registerGeneric), BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .MakeGenericMethod(type).Invoke(this, new object[] { HookMode.Pre });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"CSkript failed to hook pre-event '{name}': {ex.Message}");
+            }
+        }
+
+        foreach (var cmdName in commandListenerTriggers.Keys)
+        {
+            if (!hookedCommandListeners.Add(cmdName))
+                continue;
+            string captured = cmdName;
+            AddCommandListener(captured, (player, info) =>
+            {
+                if (!commandListenerTriggers.TryGetValue(captured, out var list))
+                    return HookResult.Continue;
+                bool cancelled = false;
+                foreach (var trigger in list)
+                {
+                    var ctx = new ScriptContext { Player = player, Command = info };
+                    ctx.Binds["player"] = player;
+                    ctx.Binds["sender"] = player;
+                    ctx.Binds["command"] = captured;
+                    ctx.Binds["arg-count"] = (double)info.ArgCount;
+                    ctx.Binds["arg-string"] = info.ArgString.Trim();
+                    runTrigger(trigger, ctx);
+                    if (ctx.CommandCancelled)
+                        cancelled = true;
+                }
+                return cancelled ? HookResult.Handled : HookResult.Continue;
+            }, HookMode.Pre);
+        }
+
+        foreach (var key in entityOutputTriggers.Keys)
+        {
+            if (!hookedEntityOutputs.Add(key))
+                continue;
+            int sep = key.IndexOf('|');
+            if (sep <= 0) continue;
+            string cls = key.Substring(0, sep);
+            string output = key.Substring(sep + 1);
+            string capturedKey = key;
+            HookEntityOutput(cls, output, (CEntityIOOutput io, string name, CEntityInstance activator, CEntityInstance caller, CVariant value, float delay) =>
+            {
+                if (!entityOutputTriggers.TryGetValue(capturedKey, out var list))
+                    return HookResult.Continue;
+                bool cancelled = false;
+                object? actObj = activator != null && activator.IsValid ? new CBaseEntity(activator.Handle) : null;
+                if (actObj is CBaseEntity actEnt && actEnt.IsPlayerPawn())
+                    actObj = actEnt.As<CCSPlayerPawn>().Controller.Value?.As<CCSPlayerController>() ?? (object)actEnt;
+                object? callObj = caller != null && caller.IsValid ? new CBaseEntity(caller.Handle) : null;
+                foreach (var trigger in list)
+                {
+                    var ctx = new ScriptContext { Player = actObj as CCSPlayerController };
+                    ctx.Binds["player"] = actObj;
+                    ctx.Binds["activator"] = actObj;
+                    ctx.Binds["caller"] = callObj;
+                    ctx.Binds["entity"] = callObj;
+                    ctx.Binds["output"] = name;
+                    ctx.Binds["delay"] = (double)delay;
+                    runTrigger(trigger, ctx);
+                    if (ctx.OutputCancelled)
+                        cancelled = true;
+                }
+                return cancelled ? HookResult.Handled : HookResult.Continue;
+            });
         }
 
         registerListeners();
@@ -613,8 +826,17 @@ public partial class CSkript : BasePlugin
         foreach (var t in tickTriggers) yield return t;
         foreach (var t in intervalTriggers) yield return t;
         foreach (var t in loadTriggers) yield return t;
+        foreach (var t in unloadTriggers) yield return t;
         foreach (var t in startTouchTriggers) yield return t;
         foreach (var list in eventTriggers.Values)
+            foreach (var t in list) yield return t;
+        foreach (var list in preEventTriggers.Values)
+            foreach (var t in list) yield return t;
+        foreach (var list in commandListenerTriggers.Values)
+            foreach (var t in list) yield return t;
+        foreach (var list in entityOutputTriggers.Values)
+            foreach (var t in list) yield return t;
+        foreach (var list in customEventTriggers.Values)
             foreach (var t in list) yield return t;
         foreach (var t in commandTriggers.Values) yield return t;
         foreach (var t in functionTriggers.Values) yield return t;
@@ -794,6 +1016,10 @@ public partial class CSkript : BasePlugin
             tickContext.Manifest = null;
             tickContext.DamageCancelled = false;
             tickContext.ChatCancelled = false;
+            tickContext.EventCancelled = false;
+            tickContext.DontBroadcast = false;
+            tickContext.CommandCancelled = false;
+            tickContext.OutputCancelled = false;
             tickContext.ReturnValue = null;
             tickContext.Flow = Flow.Normal;
             tickContext.Depth = 0;

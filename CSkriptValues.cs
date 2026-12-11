@@ -312,7 +312,10 @@ public partial class CSkript
         if (raw.Equals("true", StringComparison.OrdinalIgnoreCase)) return true;
         if (raw.Equals("false", StringComparison.OrdinalIgnoreCase)) return false;
         if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double num)) return num;
-        return raw.Trim('"');
+        string unquoted = raw.Trim('"');
+        if (ctx != null && (unquoted.IndexOf('%') >= 0 || unquoted.IndexOf('{') >= 0))
+            return expand(unquoted, ctx);
+        return unquoted;
     }
 
     private string cooldownKey(string name, object? target)
@@ -403,10 +406,10 @@ public partial class CSkript
     public string pendingWeapon(int uid) => PendingFakeKills.TryGetValue(uid, out var v) ? v.Weapon : "";
     public bool pendingInAir(int uid) => PendingFakeKills.TryGetValue(uid, out var v) && v.InAir;
 
-    public TraceResult? rayTrace(Vector3 a, Vector3 b)
+    public TraceResult? rayTrace(Vector3 a, Vector3 b, CBaseEntity? ignore = null)
     {
         var options = new TraceOptions { InteractsWith = Contents.Solid };
-        return Trace.TraceEndShape(new VectorCS(a.X, a.Y, a.Z), new VectorCS(b.X, b.Y, b.Z), null, options);
+        return Trace.TraceEndShape(new VectorCS(a.X, a.Y, a.Z), new VectorCS(b.X, b.Y, b.Z), ignore, options);
     }
 
     public Vector3 eyePosOf(object? target)
@@ -646,6 +649,19 @@ public partial class CSkript
         return Utilities.FindAllEntitiesByDesignerName<CBaseEntity>(designerName).Count(e => e.IsValid);
     }
 
+    public object? listElement(object? v, int mode)
+    {
+        if (v is ListView lv)
+        {
+            var entries = lv.Entries();
+            if (entries.Count == 0) return null;
+            if (mode == 0) return entries[0].value;
+            if (mode == 1) return entries[^1].value;
+            return entries[rng.Next(entries.Count)].value;
+        }
+        return null;
+    }
+
     public double randomDouble(double min, double max) => min + rng.NextDouble() * (max - min);
     public double randomInt(double min, double max) => rng.Next((int)Math.Round(min), (int)Math.Round(max) + 1);
     public int playerCount() => Utilities.GetPlayers().Count(p => p.IsValid);
@@ -754,6 +770,8 @@ public partial class CSkript
                 case "voice flags": return (double)(uint)p.VoiceFlags;
                 case "muted": return (p.VoiceFlags & VoiceFlags.Muted) != 0;
                 case "gagged": return gaggedPlayers.Contains(p.SteamID);
+                case "glowing": return playerIsGlowing(p);
+                case "hidden": return playerIsHidden(p);
                 case "buttons": return (double)(ulong)p.Buttons;
                 case "alive": return p.PawnIsAlive;
                 case "pawn": return pawn;
