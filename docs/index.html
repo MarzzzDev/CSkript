@@ -172,11 +172,11 @@ on player take damage:
                 <h3>Install</h3>
                 <p><strong>Windows (PowerShell):</strong></p>
                 <div class="code-block">
-<pre><code>irm https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -OutFile cskript.vsix; code --install-extension cskript.vsix; del cskript.vsix</code></pre>
+<pre><code>irm https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -OutFile "$env:TEMP\cskript.vsix"; code --install-extension "$env:TEMP\cskript.vsix"; del "$env:TEMP\cskript.vsix"</code></pre>
                 </div>
                 <p><strong>macOS / Linux:</strong></p>
                 <div class="code-block">
-<pre><code>curl -L https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -o cskript.vsix &amp;&amp; code --install-extension cskript.vsix &amp;&amp; rm cskript.vsix</code></pre>
+<pre><code>curl -L https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -o /tmp/cskript.vsix &amp;&amp; code --install-extension /tmp/cskript.vsix &amp;&amp; rm /tmp/cskript.vsix</code></pre>
                 </div>
                 <p>Or grab <a href="https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix">cskript-vscode.vsix directly</a> and install it in VS Code via <strong>Extensions → <code>...</code> → Install from VSIX...</strong></p>
             </section>

@@ -38,12 +38,12 @@ install the bundled VS Code extension (`ide/cskript-vscode.vsix`) for full synta
 
 **Windows (PowerShell):**
 ```powershell
-irm https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -OutFile cskript.vsix; code --install-extension cskript.vsix; del cskript.vsix
+irm https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -OutFile "$env:TEMP\cskript.vsix"; code --install-extension "$env:TEMP\cskript.vsix"; del "$env:TEMP\cskript.vsix"
 ```
 
 **macOS / Linux:**
 ```bash
-curl -L https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -o cskript.vsix && code --install-extension cskript.vsix && rm cskript.vsix
+curl -L https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix -o /tmp/cskript.vsix && code --install-extension /tmp/cskript.vsix && rm /tmp/cskript.vsix
 ```
 
 Or download [`cskript-vscode.vsix`](https://github.com/MarzzzDev/CSkript/raw/main/ide/cskript-vscode.vsix) directly and install it in VS Code via **Extensions → `...` → Install from VSIX...**
