@@ -1,0 +1,491 @@
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+html, body {
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #181818;
+    color: #d4d4d4;
+    font: 12px/1.35 "Segoe UI", Tahoma, sans-serif;
+}
+
+#topbar {
+    height: 28px;
+    flex-shrink: 0;
+    background: #202020;
+    border-bottom: 1px solid #303030;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+}
+
+.tb-title {
+    font-weight: 600;
+    font-size: 11.5px;
+    color: #ccc;
+    margin-right: 4px;
+}
+
+.tb-sep {
+    width: 1px;
+    height: 14px;
+    background: #333;
+    margin: 0 3px;
+}
+
+.tb-spacer { flex: 1; }
+
+.tb-stat {
+    color: #888;
+    font: 11px Consolas, monospace;
+}
+
+.tb-btn, .tb-sel {
+    height: 20px;
+    background: #272727;
+    border: 1px solid #383838;
+    color: #ccc;
+    font: 11px "Segoe UI", sans-serif;
+    padding: 0 7px;
+    cursor: pointer;
+    outline: none;
+}
+
+.tb-btn:hover, .tb-sel:hover { background: #313131; color: #fff; }
+.tb-btn.active { background: #34414d; border-color: #4f667a; color: #e8e8e8; }
+
+#main {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+}
+
+#canvasWrap {
+    flex: 1;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+    background-color: #191919;
+    background-image:
+        linear-gradient(to right, #202020 1px, transparent 1px),
+        linear-gradient(to bottom, #202020 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+#world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    transform-origin: 0 0;
+}
+
+#wires {
+    position: absolute;
+    left: -5000px;
+    top: -5000px;
+    width: 10000px;
+    height: 10000px;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.wire {
+    fill: none;
+    stroke-width: 1.8;
+    pointer-events: stroke;
+    cursor: pointer;
+}
+
+.wire.exec { stroke: #dcdcdc; stroke-width: 2.2; }
+.wire.data { stroke: #7da6bd; }
+.wire:hover { stroke: #e05252; }
+
+#nodes { position: absolute; left: 0; top: 0; }
+
+#selBox {
+    position: absolute;
+    border: 1px solid #7da6bd;
+    background: rgba(125, 166, 189, 0.12);
+    pointer-events: none;
+    z-index: 400;
+}
+
+.node {
+    position: absolute;
+    min-width: 172px;
+    background: #232323;
+    border: 1px solid #3a3a3a;
+    border-radius: 2px;
+    font-size: 12px;
+}
+
+.node.selected { border-color: #c2c2c2; }
+
+.node-head {
+    padding: 4px 7px;
+    background: #2f2f2f;
+    border-bottom: 1px solid #3a3a3a;
+    font-weight: 600;
+    font-size: 11px;
+    color: #e6e6e6;
+    cursor: grab;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.node-head.event { background: #472727; }
+.node-head.flow  { background: #333333; }
+.node-head.act   { background: #243344; }
+.node-head.pure  { background: #23382e; }
+.node-head.note  { background: #3c3624; }
+
+.node-fields {
+    padding: 4px 7px 3px;
+    border-bottom: 1px solid #2e2e2e;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.node-field {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.node-field .pin-label { min-width: 30px; }
+.node-field .pin-in, .node-field .pin-sel { flex: 1; max-width: none; }
+
+.node-body {
+    padding: 4px 0;
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.pin-col { display: flex; flex-direction: column; gap: 4px; }
+.pin-col.out { align-items: flex-end; }
+
+.pin-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 7px;
+    min-height: 20px;
+}
+
+.pin-col.out .pin-row { flex-direction: row-reverse; }
+
+.pin {
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid #7da6bd;
+    border-radius: 50%;
+    background: #181818;
+    cursor: crosshair;
+    flex-shrink: 0;
+}
+
+.pin.exec {
+    width: 0;
+    height: 0;
+    border-radius: 0;
+    border: none;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 9px solid #d4d4d4;
+    background: transparent;
+}
+
+.pin.connected { background: #7da6bd; }
+.pin.exec.connected { background: transparent; border-left-color: #fff; }
+
+.pin-label {
+    color: #aaa;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.pin-in {
+    min-width: 72px;
+    width: 72px;
+    background: #151515;
+    border: 1px solid #363636;
+    color: #e6e6e6;
+    font: 11px Consolas, monospace;
+    padding: 1px 4px;
+    outline: none;
+    user-select: text;
+}
+
+.pin-in:focus { border-color: #777; }
+
+.pin-sel {
+    max-width: 140px;
+    background: #151515;
+    border: 1px solid #363636;
+    color: #e6e6e6;
+    font: 11px "Segoe UI", sans-serif;
+    padding: 1px 3px;
+    outline: none;
+}
+
+.eye-btn {
+    background: #1b1b1b;
+    border: 1px solid #444;
+    color: #bbb;
+    width: 20px;
+    height: 17px;
+    padding: 0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.eye-btn:hover { background: #333; color: #fff; }
+.eye-btn.active { background: #3b4b5c; border-color: #6b88a6; color: #fff; }
+.eye-btn svg { width: 12px; height: 12px; display: block; }
+
+.pick-btn {
+    background: #1b1b1b;
+    border: 1px solid #3e3e3e;
+    color: #bbb;
+    font: 10px Consolas, monospace;
+    padding: 1px 5px;
+    height: 18px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.pick-btn:hover { background: #303030; color: #fff; }
+
+#tutBox {
+    position: fixed;
+    inset: 0;
+    background: rgba(14, 14, 14, 0.84);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1200;
+}
+
+.tut-card {
+    width: min(620px, 92vw);
+    background: #1d1d1d;
+    border: 1px solid #3c3c3c;
+}
+
+#tutBody {
+    padding: 14px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #ccc;
+}
+
+#tutBody svg {
+    display: block;
+    width: 100%;
+    height: 250px;
+    background: #141414;
+    border: 1px solid #2b2b2b;
+    margin-bottom: 12px;
+}
+
+#tutBody b { color: #eee; font-weight: 600; }
+
+.tut-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    border-top: 1px solid #2b2b2b;
+    background: #181818;
+}
+
+.tut-nav { display: flex; gap: 6px; }
+
+#codePane {
+    width: 350px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid #2e2e2e;
+    background: #141414;
+}
+
+#codeOut {
+    flex: 1;
+    overflow: auto;
+    padding: 10px 12px;
+    color: #d4d4d4;
+    font: 12px/1.45 Consolas, monospace;
+    white-space: pre;
+    user-select: text;
+}
+
+#warnBar {
+    border-top: 1px solid #3a2e1d;
+    background: #211b12;
+    color: #d6a45c;
+    font: 11px Consolas, monospace;
+    padding: 5px 10px;
+    max-height: 74px;
+    overflow: auto;
+    white-space: pre-wrap;
+}
+
+#picker {
+    position: fixed;
+    width: 248px;
+    max-height: 350px;
+    background: #202020;
+    border: 1px solid #3e3e3e;
+    display: flex;
+    flex-direction: column;
+    z-index: 1000;
+}
+
+#picker[hidden], #previewPanel[hidden], #assetModal[hidden], #selBox[hidden], #warnBar[hidden], #tutBox[hidden] { display: none; }
+
+#pickerSearch, #assetSearch {
+    background: #141414;
+    border: none;
+    border-bottom: 1px solid #303030;
+    color: #e6e6e6;
+    padding: 5px 8px;
+    font: 11.5px "Segoe UI", sans-serif;
+    outline: none;
+    user-select: text;
+}
+
+#pickerList { overflow-y: auto; max-height: 310px; }
+
+.pick-cat {
+    padding: 3px 8px;
+    font-size: 10px;
+    text-transform: uppercase;
+    color: #777;
+    background: #1a1a1a;
+}
+
+.pick-item {
+    padding: 4px 10px;
+    font-size: 11.5px;
+    color: #d4d4d4;
+    cursor: pointer;
+}
+
+.pick-item:hover { background: #2d3e50; color: #fff; }
+
+#previewPanel {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: 320px;
+    height: 268px;
+    background: #1d1d1d;
+    border: 1px solid #3b3b3b;
+    display: flex;
+    flex-direction: column;
+    z-index: 500;
+}
+
+.pv-head {
+    height: 24px;
+    padding: 0 7px;
+    background: #252525;
+    border-bottom: 1px solid #353535;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #ccc;
+}
+
+.pv-close {
+    background: none;
+    border: none;
+    color: #999;
+    cursor: pointer;
+    font: 11px Consolas, monospace;
+    padding: 0 4px;
+}
+
+.pv-close:hover { color: #fff; }
+
+#previewStage { flex: 1; position: relative; overflow: hidden; background: #141414; }
+#previewStage canvas { display: block; width: 100%; height: 100%; }
+
+.pv-status {
+    height: 20px;
+    padding: 2px 7px;
+    background: #181818;
+    border-top: 1px solid #2e2e2e;
+    font: 10.5px Consolas, monospace;
+    color: #888;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#assetModal {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 500px;
+    height: 440px;
+    background: #1d1d1d;
+    border: 1px solid #444;
+    display: flex;
+    flex-direction: column;
+    z-index: 1100;
+}
+
+.asset-tabs {
+    display: flex;
+    border-bottom: 1px solid #303030;
+    background: #181818;
+}
+
+.asset-tabs button {
+    flex: 1;
+    background: none;
+    border: none;
+    border-right: 1px solid #2a2a2a;
+    color: #888;
+    padding: 5px 4px;
+    font: 11px "Segoe UI", sans-serif;
+    cursor: pointer;
+}
+
+.asset-tabs button:last-child { border-right: none; }
+.asset-tabs button.active { background: #262626; color: #eee; }
+
+#assetList {
+    flex: 1;
+    overflow-y: auto;
+    font: 11px Consolas, monospace;
+}
+
+.asset-row {
+    padding: 4px 8px;
+    color: #c8c8c8;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-bottom: 1px solid #232323;
+}
+
+.asset-row:hover { background: #293644; color: #fff; }
+.asset-row.picked { background: #2f4356; color: #fff; }

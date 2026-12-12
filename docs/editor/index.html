@@ -1,0 +1,108 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CSkript Nodes</title>
+    <link rel="stylesheet" href="studio.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+    <div id="topbar">
+        <span class="tb-title">CSkript Nodes</span>
+        <select id="tplSelect" class="tb-sel">
+            <option value="">Examples...</option>
+            <option value="lifesteal">Lifesteal (Full)</option>
+            <option value="knife">Knife Throwing (Full)</option>
+            <option value="teleport">Bullet Teleport</option>
+            <option value="glow">Enemy Glow</option>
+            <option value="prop">Colored Prop</option>
+            <option value="empty">Blank</option>
+        </select>
+        <button id="btnOpen" class="tb-btn">Open</button>
+        <button id="btnSave" class="tb-btn">Save</button>
+        <input id="fileLoad" type="file" accept=".json,.cskgraph.json,.cskript,.txt" hidden>
+        <span class="tb-spacer"></span>
+        <span id="zoomLbl" class="tb-stat">100%</span>
+        <button id="btnHelp" class="tb-btn" title="Quick guide">?</button>
+        <button id="btnCopy" class="tb-btn">Copy</button>
+        <button id="btnDownload" class="tb-btn">.cskript</button>
+    </div>
+
+    <div id="main">
+        <div id="canvasWrap">
+            <div id="world">
+                <svg id="wires"></svg>
+                <div id="nodes"></div>
+            </div>
+            <div id="selBox" hidden></div>
+
+            <div id="tutBox" hidden>
+                <div class="tut-card">
+                    <div class="pv-head">
+                        <span id="tutTitle">1 / 4</span>
+                        <button id="tutClose" class="pv-close">x</button>
+                    </div>
+                    <div id="tutBody"></div>
+                    <div class="tut-foot">
+                        <button id="tutSkip" class="tb-btn">Skip</button>
+                        <div class="tut-nav">
+                            <button id="tutPrev" class="tb-btn">Back</button>
+                            <button id="tutNext" class="tb-btn">Next</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="previewPanel" hidden>
+                <div class="pv-head">
+                    <span id="previewTitle">Preview</span>
+                    <button id="previewClose" class="pv-close">x</button>
+                </div>
+                <div id="previewStage"></div>
+                <div id="previewStatus" class="pv-status">Ready</div>
+            </div>
+        </div>
+
+        <div id="codePane">
+            <pre id="codeOut"></pre>
+            <div id="warnBar" hidden></div>
+        </div>
+    </div>
+
+    <div id="picker" hidden>
+        <input id="pickerSearch" type="text" placeholder="Search nodes..." spellcheck="false">
+        <div id="pickerList"></div>
+    </div>
+
+    <div id="assetModal" hidden>
+        <div class="pv-head">
+            <span>CS2 Assets</span>
+            <button id="assetClose" class="pv-close">x</button>
+        </div>
+        <div id="assetTabs" class="asset-tabs">
+            <button data-cat="weapons" class="active">Weapons</button>
+            <button data-cat="players">Players</button>
+            <button data-cat="models">Models</button>
+            <button data-cat="particles">Particles</button>
+        </div>
+        <input id="assetSearch" type="text" placeholder="Filter..." spellcheck="false">
+        <div id="assetList"></div>
+    </div>
+
+    <script src="../events.js" onerror="window.CS2_EVENTS=[]"></script>
+    <script src="catalog.js" onerror="void 0"></script>
+    <script src="nodes.js"></script>
+    <script src="templates.js"></script>
+    <script src="importer.js"></script>
+    <script type="module" src="preview.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
+
