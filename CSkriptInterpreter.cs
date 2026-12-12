@@ -2,6 +2,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Entities.Constants;
+using CounterStrikeSharp.API.Modules.Extensions;
 using CounterStrikeSharp.API.Modules.Menu;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
@@ -168,7 +169,7 @@ public partial class CSkript
                 {
                     var snap = snapshotContext(context);
                     var body = s.Children;
-                    double delay = s.Delay >= 0 ? s.Delay : parseDuration(expand(s.Text, context));
+                    double delay = s.Delay >= 0 ? s.Delay : evalDuration(s.Text, context);
                     AddTimer((float)Math.Max(0.001, delay), () =>
                     {
                         try
@@ -410,24 +411,57 @@ public partial class CSkript
             return;
         }
 
-        if (spec.StartsWith("{"))
+        object? loopTarget = eval(spec, context);
+        if (loopTarget is List<object?> dynList)
         {
-            if (eval(spec, context) is ListView list)
+            object? prevIdx = context.Binds.GetValueOrDefault("loop-index");
+            object? prevVal = context.Binds.GetValueOrDefault("loop-value");
+            var snap = dynList.ToList();
+            for (int i = 0; i < snap.Count; i++)
             {
-                object? prevIdx = context.Binds.GetValueOrDefault("loop-index");
-                object? prevVal = context.Binds.GetValueOrDefault("loop-value");
-                foreach (var (idx, val) in list.Entries())
-                {
-                    if (context.Flow == Flow.Stop) break;
-                    context.Binds["loop-index"] = idx;
-                    context.Binds["loop-value"] = val;
-                    runBlock(stmt.Children, context);
-                    if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
-                        else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
-                }
-                context.Binds["loop-index"] = prevIdx;
-                context.Binds["loop-value"] = prevVal;
+                if (context.Flow == Flow.Stop) break;
+                context.Binds["loop-index"] = (double)i;
+                context.Binds["loop-value"] = snap[i];
+                runBlock(stmt.Children, context);
+                if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
             }
+            context.Binds["loop-index"] = prevIdx;
+            context.Binds["loop-value"] = prevVal;
+            return;
+        }
+        if (loopTarget is Dictionary<string, object?> dynMap)
+        {
+            object? prevIdx = context.Binds.GetValueOrDefault("loop-index");
+            object? prevVal = context.Binds.GetValueOrDefault("loop-value");
+            foreach (var kv in dynMap.ToList())
+            {
+                if (context.Flow == Flow.Stop) break;
+                context.Binds["loop-index"] = kv.Key;
+                context.Binds["loop-value"] = kv.Value;
+                runBlock(stmt.Children, context);
+                if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
+            }
+            context.Binds["loop-index"] = prevIdx;
+            context.Binds["loop-value"] = prevVal;
+            return;
+        }
+        if (loopTarget is ListView listView)
+        {
+            object? prevIdx = context.Binds.GetValueOrDefault("loop-index");
+            object? prevVal = context.Binds.GetValueOrDefault("loop-value");
+            foreach (var (idx, val) in listView.Entries())
+            {
+                if (context.Flow == Flow.Stop) break;
+                context.Binds["loop-index"] = idx;
+                context.Binds["loop-value"] = val;
+                runBlock(stmt.Children, context);
+                if (context.Flow == Flow.Continue) context.Flow = Flow.Normal;
+                else if (context.Flow == Flow.Break) { context.Flow = Flow.Normal; break; }
+            }
+            context.Binds["loop-index"] = prevIdx;
+            context.Binds["loop-value"] = prevVal;
             return;
         }
 
@@ -535,6 +569,8 @@ public partial class CSkript
             case "send": doSend(rest, context); return;
             case "broadcast": doBroadcast(rest, context); return;
             case "spawn": doSpawn(rest, context); return;
+            case "dispatch": doDispatchSpawn(rest, context); return;
+            case "hud": doHud(rest, context); return;
             case "play": doPlay(rest, context); return;
             case "execute": doExecute(rest, context); return;
             case "freeze": doFreeze(rest, context, true); return;
@@ -573,7 +609,10 @@ public partial class CSkript
             case "unparent": doUnparent(rest, context); return;
             case "take": doTake(rest, context); return;
             case "defuse": doDefuse(rest, context); return;
-            case "save": saveVariables(); return;
+            case "save":
+                if (rest.Trim().ToLower().StartsWith("json ")) doSaveJson(rest.Trim().Substring(5), context);
+                else saveVariables();
+                return;
             case "reload": reloadAll(); return;
             case "print":
             case "log":
@@ -788,6 +827,25 @@ public partial class CSkript
             return;
         }
 
+        if (low.StartsWith("key "))
+        {
+            var (kExpr, ofPart) = SplitFirst(lhs.Substring(4), " of ");
+            if (ofPart != null)
+            {
+                object? col = eval(ofPart.Trim(), context);
+                object? k = eval(kExpr.Trim(), context);
+                object? v = eval(rhs, context);
+                if (col is Dictionary<string, object?> d) d[Str(k)] = v;
+                else if (col is List<object?> l)
+                {
+                    int idx = ToInt(k);
+                    while (l.Count <= idx) l.Add(null);
+                    if (idx >= 0) l[idx] = v;
+                }
+                return;
+            }
+        }
+
         int apos = FindPossessive(lhs);
         if (apos >= 0)
         {
@@ -828,7 +886,15 @@ public partial class CSkript
         }
 
         if (!arg.StartsWith("{"))
+        {
+            object? obj = eval(arg, context);
+            if (obj is List<object?> dl) { dl.Clear(); return; }
+            if (obj is Dictionary<string, object?> dm) { dm.Clear(); return; }
             throw new Exception("usage: delete {var}");
+        }
+        object? existingDel = getVar(varKey(arg, context), context);
+        if (existingDel is List<object?> dl2) { dl2.Clear(); return; }
+        if (existingDel is Dictionary<string, object?> dm2) { dm2.Clear(); return; }
         removeVar(varKey(arg, context), context);
     }
 
@@ -900,6 +966,13 @@ public partial class CSkript
             string grp = evalStr(destTrim.Substring("group ".Length).Trim(), context);
             if (toController(eval(val, context)) is CCSPlayerController p && p.IsValid)
                 AdminManager.AddPlayerToGroup(p, grp);
+            return;
+        }
+
+        object? destVal = eval(destTrim, context);
+        if (destVal is List<object?> dynList)
+        {
+            dynList.Add(eval(val, context));
             return;
         }
 
@@ -1079,12 +1152,12 @@ public partial class CSkript
         int r = 255, g = 255, b = 255;
         if (colorPart != null)
         {
-            var rgb = colorPart.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (rgb.Length >= 3)
+            var rgb = SplitTokens(colorPart);
+            if (rgb.Count >= 3)
             {
-                r = ToInt(eval(rgb[0], context));
-                g = ToInt(eval(rgb[1], context));
-                b = ToInt(eval(rgb[2], context));
+                r = Math.Clamp(ToInt(eval(rgb[0], context)), 0, 255);
+                g = Math.Clamp(ToInt(eval(rgb[1], context)), 0, 255);
+                b = Math.Clamp(ToInt(eval(rgb[2], context)), 0, 255);
             }
         }
         else
@@ -1396,6 +1469,19 @@ public partial class CSkript
                     AdminManager.RemovePlayerFromGroup(p, true, grp);
                 return;
             }
+            object? fromVal = eval(ft, context);
+            if (fromVal is List<object?> dl)
+            {
+                object? needle = eval(valPart, context);
+                int idx = dl.FindIndex(x => equalValues(x, needle));
+                if (idx >= 0) dl.RemoveAt(idx);
+                return;
+            }
+            if (fromVal is Dictionary<string, object?> dm)
+            {
+                dm.Remove(Str(eval(valPart, context)));
+                return;
+            }
             if (ft.StartsWith("{"))
             {
                 string key = varKey(ft, context);
@@ -1705,23 +1791,100 @@ public partial class CSkript
         }
     }
 
+    private double evalDuration(string spec, ScriptContext context)
+    {
+        string raw = spec.Trim();
+        string low = raw.ToLower();
+        double mult = 1.0;
+        string expr = raw;
+        if (low.EndsWith(" milliseconds") || low.EndsWith(" millisecond"))
+        {
+            mult = 0.001;
+            expr = raw.Substring(0, raw.LastIndexOf(' ')).Trim();
+        }
+        else if (low.EndsWith(" ms"))
+        {
+            mult = 0.001;
+            expr = raw.Substring(0, raw.Length - 3).Trim();
+        }
+        else if (low.EndsWith(" seconds") || low.EndsWith(" second") || low.EndsWith(" secs") || low.EndsWith(" sec"))
+        {
+            mult = 1.0;
+            expr = raw.Substring(0, raw.LastIndexOf(' ')).Trim();
+        }
+        else if (low.EndsWith(" minutes") || low.EndsWith(" minute") || low.EndsWith(" mins") || low.EndsWith(" min"))
+        {
+            mult = 60.0;
+            expr = raw.Substring(0, raw.LastIndexOf(' ')).Trim();
+        }
+        else if (low.EndsWith(" ticks") || low.EndsWith(" tick"))
+        {
+            mult = 1.0 / 64.0;
+            expr = raw.Substring(0, raw.LastIndexOf(' ')).Trim();
+        }
+        if (expr.IndexOf('{') >= 0 || expr.IndexOf('(') >= 0 || expr.IndexOf("loop-", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            double val = evalNum(expr, context);
+            if (!double.IsNaN(val) && val > 0) return val * mult;
+        }
+        return parseDuration(expand(raw, context));
+    }
+
+    private static List<string> SplitTokens(string s)
+    {
+        var list = new List<string>();
+        int depth = 0, brace = 0;
+        bool inStr = false;
+        int start = -1;
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (c == '"' && (i == 0 || s[i - 1] != '\\')) inStr = !inStr;
+            if (!inStr)
+            {
+                if (c == '(') depth++;
+                else if (c == ')') depth = Math.Max(0, depth - 1);
+                else if (c == '{') brace++;
+                else if (c == '}') brace = Math.Max(0, brace - 1);
+            }
+            if (!inStr && depth == 0 && brace == 0 && char.IsWhiteSpace(c))
+            {
+                if (start >= 0)
+                {
+                    list.Add(s.Substring(start, i - start));
+                    start = -1;
+                }
+            }
+            else if (start < 0)
+            {
+                start = i;
+            }
+        }
+        if (start >= 0) list.Add(s.Substring(start));
+        return list;
+    }
+
     private void doColor(string rest, ScriptContext context)
     {
         var (who, rgbPart) = SplitFirst(rest, " to ");
+        List<string> rgb;
         if (rgbPart == null)
         {
-            var tokens = rest.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (tokens.Length < 4) throw new Exception("usage: color <entity> to <r> <g> <b> [<a>]");
-            int aIdx = tokens.Length >= 5 ? tokens.Length - 4 : tokens.Length - 3;
+            var tokens = SplitTokens(rest.Trim());
+            if (tokens.Count < 4) throw new Exception("usage: color <entity> to <r> <g> <b> [<a>]");
+            int aIdx = tokens.Count >= 5 ? tokens.Count - 4 : tokens.Count - 3;
             who = string.Join(" ", tokens.Take(aIdx));
-            rgbPart = string.Join(" ", tokens.Skip(aIdx));
+            rgb = tokens.Skip(aIdx).ToList();
         }
-        var rgb = rgbPart.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (rgb.Length < 3) throw new Exception("usage: color <entity> to <r> <g> <b> [<a>]");
+        else
+        {
+            rgb = SplitTokens(rgbPart);
+        }
+        if (rgb.Count < 3) throw new Exception("usage: color <entity> to <r> <g> <b> [<a>]");
         int r = ToInt(eval(rgb[0], context));
         int g = ToInt(eval(rgb[1], context));
         int b = ToInt(eval(rgb[2], context));
-        int a = rgb.Length >= 4 ? ToInt(eval(rgb[3], context)) : 255;
+        int a = rgb.Count >= 4 ? ToInt(eval(rgb[3], context)) : 255;
         setEntityColor(eval(who, context), r, g, b, a);
     }
 
@@ -1781,6 +1944,141 @@ public partial class CSkript
         var (who, sizeExpr) = SplitFirst(rest, " to ");
         if (sizeExpr == null) throw new Exception("usage: scale <entity> to <size>");
         setEntityScale(eval(who, context), (float)evalNum(sizeExpr, context));
+    }
+
+    private CCSCustomHudLayout? toHudLayout(object? val)
+    {
+        if (val is CCSCustomHudLayout l) return l.IsValid ? l : null;
+        var ent = toEntity(val);
+        if (ent != null && ent.IsValid) return new CCSCustomHudLayout(ent.Handle);
+        return null;
+    }
+
+    private void doHud(string rest, ScriptContext context)
+    {
+        string body = rest.Trim();
+        string lower = body.ToLower();
+
+        if (lower.StartsWith("set input capture "))
+        {
+            string s = body.Substring("set input capture ".Length).Trim();
+            if (s.ToLower().StartsWith("to ")) s = s.Substring(3).Trim();
+            var (valExpr, forAndOn) = SplitFirst(s, " for ");
+            if (forAndOn == null) throw new Exception("usage: hud set input capture to <bool> for <player> on <layout>");
+            var (playerExpr, layoutExpr) = SplitFirst(forAndOn, " on ");
+            if (layoutExpr == null) throw new Exception("usage: hud set input capture to <bool> for <player> on <layout>");
+            var p = toController(eval(playerExpr, context));
+            var layout = toHudLayout(eval(layoutExpr, context));
+            if (p != null && p.IsValid && layout != null)
+                layout.SetInputCaptureEnabled(p, evalBool(valExpr, context));
+            return;
+        }
+
+        if (lower.StartsWith("set class "))
+        {
+            string s = body.Substring("set class ".Length).Trim();
+            var (clsExpr, afterOn) = SplitFirst(s, " on ");
+            if (afterOn == null) throw new Exception("usage: hud set class <cls> on <panel> to <bool> for <player> on <layout>");
+            var (panelExpr, afterTo) = SplitFirst(afterOn, " to ");
+            if (afterTo == null) throw new Exception("usage: hud set class <cls> on <panel> to <bool> for <player> on <layout>");
+            var (onExpr, afterFor) = SplitFirst(afterTo, " for ");
+            if (afterFor == null) throw new Exception("usage: hud set class <cls> on <panel> to <bool> for <player> on <layout>");
+            var (playerExpr, layoutExpr) = SplitFirst(afterFor, " on ");
+            if (layoutExpr == null) throw new Exception("usage: hud set class <cls> on <panel> to <bool> for <player> on <layout>");
+            var p = toController(eval(playerExpr, context));
+            var layout = toHudLayout(eval(layoutExpr, context));
+            if (p != null && p.IsValid && layout != null)
+                layout.SetHasClassForPlayer(p, evalStr(panelExpr, context), evalStr(clsExpr, context), evalBool(onExpr, context));
+            return;
+        }
+
+        if (lower.StartsWith("set var "))
+        {
+            string s = body.Substring("set var ".Length).Trim();
+            var (nameExpr, afterOn) = SplitFirst(s, " on ");
+            if (afterOn == null) throw new Exception("usage: hud set var <name> on <panel> to <val> for <player> on <layout>");
+            var (panelExpr, afterTo) = SplitFirst(afterOn, " to ");
+            if (afterTo == null) throw new Exception("usage: hud set var <name> on <panel> to <val> for <player> on <layout>");
+            var (valExpr, afterFor) = SplitFirst(afterTo, " for ");
+            if (afterFor == null) throw new Exception("usage: hud set var <name> on <panel> to <val> for <player> on <layout>");
+            var (playerExpr, layoutExpr) = SplitFirst(afterFor, " on ");
+            if (layoutExpr == null) throw new Exception("usage: hud set var <name> on <panel> to <val> for <player> on <layout>");
+            var p = toController(eval(playerExpr, context));
+            var layout = toHudLayout(eval(layoutExpr, context));
+            if (p != null && p.IsValid && layout != null)
+                layout.SetDialogVariableStringForPlayer(p, evalStr(panelExpr, context), evalStr(nameExpr, context), evalStr(valExpr, context));
+            return;
+        }
+
+        throw new Exception("usage: hud set class|var|input capture ...");
+    }
+
+    private void doSaveJson(string body, ScriptContext context)
+    {
+        var (valExpr, toExpr) = SplitFirst(body, " to ");
+        if (toExpr == null) throw new Exception("usage: save json <value> to \"<name>\"");
+        saveJsonData(evalStr(toExpr, context), eval(valExpr, context));
+    }
+
+    private string safeDataPath(string name)
+    {
+        string clean = new string(name.Where(ch => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-').ToArray());
+        if (string.IsNullOrEmpty(clean)) clean = "data";
+        string dir = Path.Combine(ModuleDirectory, "data");
+        Directory.CreateDirectory(dir);
+        return Path.Combine(dir, clean + ".json");
+    }
+
+    private static object? toJsonClean(object? v)
+    {
+        if (v == null || v is string || v is bool || v is double || v is int || v is float || v is long) return v;
+        if (v is List<object?> l) return l.Select(toJsonClean).ToList();
+        if (v is Dictionary<string, object?> d) return d.ToDictionary(kv => kv.Key, kv => toJsonClean(kv.Value));
+        return Str(v);
+    }
+
+    private static object? fromJsonElement(System.Text.Json.JsonElement el)
+    {
+        switch (el.ValueKind)
+        {
+            case System.Text.Json.JsonValueKind.Object:
+                var d = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in el.EnumerateObject()) d[p.Name] = fromJsonElement(p.Value);
+                return d;
+            case System.Text.Json.JsonValueKind.Array:
+                var l = new List<object?>();
+                foreach (var item in el.EnumerateArray()) l.Add(fromJsonElement(item));
+                return l;
+            case System.Text.Json.JsonValueKind.String: return el.GetString();
+            case System.Text.Json.JsonValueKind.Number: return el.GetDouble();
+            case System.Text.Json.JsonValueKind.True: return true;
+            case System.Text.Json.JsonValueKind.False: return false;
+            default: return null;
+        }
+    }
+
+    public void saveJsonData(string name, object? val)
+    {
+        string path = safeDataPath(name);
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(toJsonClean(val), new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    public object? loadJsonData(string name)
+    {
+        string path = safeDataPath(name);
+        if (!File.Exists(path)) return null;
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        return fromJsonElement(doc.RootElement);
+    }
+
+    private void doDispatchSpawn(string rest, ScriptContext context)
+    {
+        string body = rest.Trim();
+        if (body.ToLower().StartsWith("spawn "))
+            body = body.Substring("spawn ".Length).Trim();
+        var ent = toEntity(eval(body, context));
+        if (ent != null && ent.IsValid)
+            ent.DispatchSpawn();
     }
 
     private void doAcceptInput(string rest, ScriptContext context)
@@ -1943,18 +2241,18 @@ public partial class CSkript
         if (durPart != null)
         {
             body = beforeDur;
-            dur = parseDuration(durPart.Trim());
+            dur = evalDuration(durPart.Trim(), context);
         }
 
         var (whoExpr, colorPart) = SplitFirst(body, " color ");
         if (colorPart == null) throw new Exception("fade needs 'color r g b'");
 
-        var rgb = colorPart.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (rgb.Length < 3) throw new Exception("fade needs r g b values");
-        int r = ToInt(eval(rgb[0], context));
-        int g = ToInt(eval(rgb[1], context));
-        int b = ToInt(eval(rgb[2], context));
-        int a = rgb.Length >= 4 ? ToInt(eval(rgb[3], context)) : 200;
+        var rgb = SplitTokens(colorPart);
+        if (rgb.Count < 3) throw new Exception("fade needs r g b values");
+        int r = Math.Clamp(ToInt(eval(rgb[0], context)), 0, 255);
+        int g = Math.Clamp(ToInt(eval(rgb[1], context)), 0, 255);
+        int b = Math.Clamp(ToInt(eval(rgb[2], context)), 0, 255);
+        int a = rgb.Count >= 4 ? Math.Clamp(ToInt(eval(rgb[3], context)), 0, 255) : 200;
 
         if (whoExpr.Trim().Equals("all", StringComparison.OrdinalIgnoreCase))
         {
@@ -2010,7 +2308,7 @@ public partial class CSkript
         }
 
         if (body.ToLower().StartsWith("in "))
-            delay = parseDuration(body.Substring(3).Trim());
+            delay = evalDuration(body.Substring(3).Trim(), context);
 
         var gr = gameRules();
         gr?.TerminateRound((float)delay, (RoundEndReason)reasonId);
@@ -2270,9 +2568,9 @@ public partial class CSkript
         if (colorPart != null)
         {
             rem = posExpr;
-            var rgb = colorPart.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (rgb.Length >= 3)
-                col = Color.FromArgb(255, ToInt(eval(rgb[0], context)), ToInt(eval(rgb[1], context)), ToInt(eval(rgb[2], context)));
+            var rgb = SplitTokens(colorPart);
+            if (rgb.Count >= 3)
+                col = Color.FromArgb(255, Math.Clamp(ToInt(eval(rgb[0], context)), 0, 255), Math.Clamp(ToInt(eval(rgb[1], context)), 0, 255), Math.Clamp(ToInt(eval(rgb[2], context)), 0, 255));
         }
 
         Vector3 at = ToVec(eval(rem, context));
@@ -2652,7 +2950,7 @@ public partial class CSkript
         if (durPart != null)
         {
             rem = beforeDur;
-            life = parseDuration(durPart.Trim());
+            life = evalDuration(durPart.Trim(), context);
         }
 
         string? colorExpr = null;
@@ -2678,9 +2976,9 @@ public partial class CSkript
         Color color = Color.FromArgb(255, 255, 255, 255);
         if (colorExpr != null)
         {
-            var rgb = colorExpr.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (rgb.Length >= 3)
-                color = Color.FromArgb(255, (int)evalNum(rgb[0], context), (int)evalNum(rgb[1], context), (int)evalNum(rgb[2], context));
+            var rgb = SplitTokens(colorExpr);
+            if (rgb.Count >= 3)
+                color = Color.FromArgb(255, Math.Clamp(ToInt(eval(rgb[0], context)), 0, 255), Math.Clamp(ToInt(eval(rgb[1], context)), 0, 255), Math.Clamp(ToInt(eval(rgb[2], context)), 0, 255));
         }
 
         var beam = Utilities.CreateEntityByName<CBeam>("beam");
@@ -2713,7 +3011,7 @@ public partial class CSkript
         if (durPart != null)
         {
             rem = beforeDur;
-            life = parseDuration(durPart.Trim());
+            life = evalDuration(durPart.Trim(), context);
         }
 
         string? colorExpr = null;
@@ -2739,9 +3037,9 @@ public partial class CSkript
         Color color = Color.FromArgb(255, 255, 255, 255);
         if (colorExpr != null)
         {
-            var rgb = colorExpr.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (rgb.Length >= 3)
-                color = Color.FromArgb(255, (int)evalNum(rgb[0], context), (int)evalNum(rgb[1], context), (int)evalNum(rgb[2], context));
+            var rgb = SplitTokens(colorExpr);
+            if (rgb.Count >= 3)
+                color = Color.FromArgb(255, Math.Clamp(ToInt(eval(rgb[0], context)), 0, 255), Math.Clamp(ToInt(eval(rgb[1], context)), 0, 255), Math.Clamp(ToInt(eval(rgb[2], context)), 0, 255));
         }
 
         var text = Utilities.CreateEntityByName<CPointWorldText>("point_worldtext");

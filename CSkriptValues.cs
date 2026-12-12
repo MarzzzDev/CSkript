@@ -156,6 +156,8 @@ public partial class CSkript
     public static int SizeOfVal(object? v)
     {
         if (v is ListView lv) return lv.Count;
+        if (v is List<object?> lst) return lst.Count;
+        if (v is Dictionary<string, object?> dict) return dict.Count;
         if (v is RegistryCollection rc) return rc.Count;
         if (v is string s) return s.Length;
         return 0;
@@ -744,6 +746,20 @@ public partial class CSkript
 
     private object? getPropertyOne(object? target, string name)
     {
+        if (target is Dictionary<string, object?> map)
+        {
+            if (name == "count" || name == "size" || name == "length") return (double)map.Count;
+            if (name == "keys") return map.Keys.Cast<object?>().ToList();
+            if (name == "values") return map.Values.ToList();
+            return map.TryGetValue(name, out var mv) ? mv : null;
+        }
+        if (target is List<object?> list)
+        {
+            if (name == "count" || name == "size" || name == "length") return (double)list.Count;
+            if (name == "first") return list.Count > 0 ? list[0] : null;
+            if (name == "last") return list.Count > 0 ? list[^1] : null;
+            return null;
+        }
         if (target is CCSPlayerController p)
         {
             var pawn = p.PlayerPawn?.Value;
@@ -1027,6 +1043,11 @@ public partial class CSkript
 
     private void setProperty(object? target, string prop, object? value, ScriptContext ctx)
     {
+        if (target is Dictionary<string, object?> map)
+        {
+            map[prop] = value;
+            return;
+        }
         if (prop == "move type")
         {
             MoveType_t mt = value is MoveType_t m ? m : MoveType_t.MOVETYPE_FLY;

@@ -451,7 +451,7 @@ public partial class CSkript
         NearestPlayer, ForwardVec, RightVec, UpVec, EyePos, Immunity,
         PendingExists, PendingWeapon, PendingInAir,
         Uppercase, Lowercase, Trim, SizeOf, LengthSquaredOf, LengthOf,
-        WeaponFromHandle, EntityFromHandle,
+        WeaponFromHandle, EntityFromHandle, CreateEntity, CreateHudLayout, LoadJson,
         FirstElementOf, LastElementOf, RandomElementOf
     }
 
@@ -497,6 +497,24 @@ public partial class CSkript
                     var h = ToHandle(v);
                     return h != nint.Zero ? new CBaseEntity(h) : null;
                 }
+                case UnaryOpKind.CreateEntity:
+                {
+                    string cls = Str(v);
+                    if (string.IsNullOrEmpty(cls)) return null;
+                    if (cls.Equals("custom_hud_layout", StringComparison.OrdinalIgnoreCase))
+                        return Utilities.CreateEntityByName<CCSCustomHudLayout>(cls);
+                    return Utilities.CreateEntityByName<CBaseEntity>(cls);
+                }
+                case UnaryOpKind.CreateHudLayout:
+                {
+                    string path = Str(v);
+                    var layout = Utilities.CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
+                    if (layout == null || layout.Handle == nint.Zero) return null;
+                    layout.StrLayout = path;
+                    layout.DispatchSpawn();
+                    return layout.IsValid ? layout : null;
+                }
+                case UnaryOpKind.LoadJson: return plugin.loadJsonData(Str(v));
                 case UnaryOpKind.FirstElementOf: return plugin.listElement(v, 0);
                 case UnaryOpKind.LastElementOf: return plugin.listElement(v, 1);
                 case UnaryOpKind.RandomElementOf: return plugin.listElement(v, 2);
@@ -743,6 +761,37 @@ public partial class CSkript
                 case "cross": return Vector3.Cross(toVec3(v0), toVec3(v1));
                 case "vector": return new Vector3((float)a, (float)b, (float)c);
                 case "angle": return new Ang((float)a, (float)b, (float)c);
+                case "text": return Str(v0);
+                case "list":
+                {
+                    var lst = new List<object?>(args.Length);
+                    for (int i = 0; i < args.Length; i++) lst.Add(args[i].Eval(plugin, ctx));
+                    return lst;
+                }
+                case "map":
+                {
+                    var d = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                    for (int i = 0; i + 1 < args.Length; i += 2)
+                        d[Str(args[i].Eval(plugin, ctx))] = args[i + 1].Eval(plugin, ctx);
+                    return d;
+                }
+                case "get":
+                {
+                    if (v0 is List<object?> lst)
+                    {
+                        int idx = ToInt(v1);
+                        return idx >= 0 && idx < lst.Count ? lst[idx] : null;
+                    }
+                    if (v0 is Dictionary<string, object?> dict)
+                        return dict.TryGetValue(Str(v1), out var mv) ? mv : null;
+                    if (v0 is ListView lv)
+                    {
+                        string k = Str(v1);
+                        foreach (var (idx, val) in lv.Entries())
+                            if (idx.Equals(k, StringComparison.OrdinalIgnoreCase)) return val;
+                    }
+                    return null;
+                }
                 default: return null;
             }
         }
@@ -872,6 +921,8 @@ public partial class CSkript
     private static bool containsValue(object? a, object? b)
     {
         if (a is ListView lv) return lv.Entries().Any(e => equalValues(e.value, b));
+        if (a is List<object?> lst) return lst.Any(e => equalValues(e, b));
+        if (a is Dictionary<string, object?> dict) return dict.ContainsKey(Str(b));
         return Str(a).Contains(Str(b), StringComparison.OrdinalIgnoreCase);
     }
 
@@ -1798,6 +1849,21 @@ public partial class CSkript
             if (matchPhrase("entity", "from", "handle"))
                 return new UnaryOpNode(UnaryOpKind.EntityFromHandle, parseUnary());
 
+            if (matchPhrase("create", "hud", "layout"))
+                return new UnaryOpNode(UnaryOpKind.CreateHudLayout, parseUnary());
+
+            if (matchPhrase("create", "entity"))
+                return new UnaryOpNode(UnaryOpKind.CreateEntity, parseUnary());
+
+            if (matchPhrase("load", "json"))
+                return new UnaryOpNode(UnaryOpKind.LoadJson, parsePrimary());
+
+            if (matchPhrase("new", "map"))
+                return new MathFuncNode("map", Array.Empty<ExprNode>());
+
+            if (matchPhrase("new", "list"))
+                return new MathFuncNode("list", Array.Empty<ExprNode>());
+
             if (wl == "repeat")
             {
                 p++;
@@ -1915,6 +1981,7 @@ public partial class CSkript
                 case "asin": case "acos": case "atan2": case "log": case "exp":
                 case "sign": case "deg": case "rad": case "lerp":
                 case "pow": case "clamp": case "dot": case "cross": case "vector": case "angle":
+                case "map": case "list": case "get": case "text":
                     return true;
                 default: return false;
             }

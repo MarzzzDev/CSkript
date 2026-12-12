@@ -88,7 +88,7 @@ public sealed class ScriptContext
 public partial class CSkript : BasePlugin
 {
     public override string ModuleName => "CSkript";
-    public override string ModuleVersion => "2.1.0";
+    public override string ModuleVersion => "2.1.1";
     public override string ModuleAuthor => "Marz";
     public override string ModuleDescription => "A Skript-style scripting engine for CounterStrikeSharp.";
 
@@ -757,6 +757,16 @@ public partial class CSkript : BasePlugin
             RegisterListener<Listeners.OnGameServerSteamAPIDeactivated>(() => runListener("game server steam api deactivated"));
         if (hookOnce("metamod all plugins loaded"))
             RegisterListener<Listeners.OnMetamodAllPluginsLoaded>(() => runListener("metamod all plugins loaded"));
+        if (hookOnce("custom hud clicked"))
+            RegisterListener<Listeners.OnCustomHudClicked>((player, layout, buttonId) => runListener("custom hud clicked", c =>
+            {
+                c.Player = player;
+                c.Binds["player"] = player;
+                c.Binds["layout"] = layout;
+                c.Binds["entity"] = layout;
+                c.Binds["button"] = buttonId;
+                c.Binds["button id"] = buttonId;
+            }));
     }
 
     private HookResult runDamage(string name, CCSPlayerPawn? pawn, CBaseEntity? entity, CTakeDamageInfo info, bool allowCancel)

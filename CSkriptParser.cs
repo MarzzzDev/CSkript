@@ -484,14 +484,15 @@ public partial class CSkript
                 {
                     stmt.Kind = StmtKind.After;
                     string durSpec = headerText.Substring("after ".Length).Trim();
-                    if (durSpec.IndexOf('{') >= 0 || durSpec.IndexOf('%') >= 0)
+                    double parsed = parseDuration(durSpec.ToLower());
+                    if (durSpec.IndexOf('{') >= 0 || durSpec.IndexOf('%') >= 0 || durSpec.IndexOf('(') >= 0 || parsed <= 0)
                     {
                         stmt.Text = durSpec;
                         stmt.Delay = -1;
                     }
                     else
                     {
-                        stmt.Delay = parseDuration(durSpec.ToLower());
+                        stmt.Delay = parsed;
                     }
                 }
                 else if (headerLower.StartsWith("start timer "))
