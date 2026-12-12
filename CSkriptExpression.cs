@@ -451,7 +451,7 @@ public partial class CSkript
         NearestPlayer, ForwardVec, RightVec, UpVec, EyePos, Immunity,
         PendingExists, PendingWeapon, PendingInAir,
         Uppercase, Lowercase, Trim, SizeOf, LengthSquaredOf, LengthOf,
-        WeaponFromHandle, EntityFromHandle, CreateEntity, CreateHudLayout, LoadJson,
+        WeaponFromHandle, EntityFromHandle, CreateEntity, CreateHudLayout, LoadJson, GamedataSig, GamedataOffset,
         FirstElementOf, LastElementOf, RandomElementOf
     }
 
@@ -515,6 +515,8 @@ public partial class CSkript
                     return layout.IsValid ? layout : null;
                 }
                 case UnaryOpKind.LoadJson: return plugin.loadJsonData(Str(v));
+                case UnaryOpKind.GamedataSig: return plugin.getGamedataSignature(Str(v));
+                case UnaryOpKind.GamedataOffset: return (double)plugin.getGamedataOffset(Str(v));
                 case UnaryOpKind.FirstElementOf: return plugin.listElement(v, 0);
                 case UnaryOpKind.LastElementOf: return plugin.listElement(v, 1);
                 case UnaryOpKind.RandomElementOf: return plugin.listElement(v, 2);
@@ -762,6 +764,8 @@ public partial class CSkript
                 case "vector": return new Vector3((float)a, (float)b, (float)c);
                 case "angle": return new Ang((float)a, (float)b, (float)c);
                 case "text": return Str(v0);
+                case "schema_offset": return args.Length >= 2 ? (double)plugin.getSchemaOffsetVal(Str(v0), Str(args[1].Eval(plugin, ctx))) : -1.0;
+                case "read_mem": return args.Length >= 3 ? plugin.readMemVal(Str(v0), args[1].Eval(plugin, ctx), ToInt(args[2].Eval(plugin, ctx))) : null;
                 case "list":
                 {
                     var lst = new List<object?>(args.Length);
@@ -1858,6 +1862,12 @@ public partial class CSkript
             if (matchPhrase("load", "json"))
                 return new UnaryOpNode(UnaryOpKind.LoadJson, parsePrimary());
 
+            if (matchPhrase("gamedata", "signature"))
+                return new UnaryOpNode(UnaryOpKind.GamedataSig, parsePrimary());
+
+            if (matchPhrase("gamedata", "offset"))
+                return new UnaryOpNode(UnaryOpKind.GamedataOffset, parsePrimary());
+
             if (matchPhrase("new", "map"))
                 return new MathFuncNode("map", Array.Empty<ExprNode>());
 
@@ -1981,7 +1991,7 @@ public partial class CSkript
                 case "asin": case "acos": case "atan2": case "log": case "exp":
                 case "sign": case "deg": case "rad": case "lerp":
                 case "pow": case "clamp": case "dot": case "cross": case "vector": case "angle":
-                case "map": case "list": case "get": case "text":
+                case "map": case "list": case "get": case "text": case "schema_offset": case "read_mem":
                     return true;
                 default: return false;
             }

@@ -88,7 +88,7 @@ public sealed class ScriptContext
 public partial class CSkript : BasePlugin
 {
     public override string ModuleName => "CSkript";
-    public override string ModuleVersion => "2.1.1";
+    public override string ModuleVersion => "2.1.2";
     public override string ModuleAuthor => "Marz";
     public override string ModuleDescription => "A Skript-style scripting engine for CounterStrikeSharp.";
 
@@ -152,6 +152,7 @@ public partial class CSkript : BasePlugin
 
         Directory.CreateDirectory(scriptsDir);
         loadVariables();
+        loadAllGamedata();
         loadScripts();
 
         RegisterListener<Listeners.OnTick>(onGameTick);
@@ -802,6 +803,7 @@ public partial class CSkript : BasePlugin
 
     private int reloadAll()
     {
+        loadAllGamedata();
         int count = loadScripts();
         syncHooks(true);
         return count;

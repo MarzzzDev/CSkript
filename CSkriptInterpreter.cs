@@ -543,7 +543,15 @@ public partial class CSkript
                 if (rest.Trim().Equals("broadcast", StringComparison.OrdinalIgnoreCase))
                     context.DontBroadcast = true;
                 return;
-            case "call": doCall(rest, context); return;
+            case "call":
+            {
+                string cr = rest.Trim();
+                string cl = cr.ToLower();
+                if (cl.StartsWith("gamedata ")) doCallGamedata(cr.Substring(9), context);
+                else if (cl.StartsWith("vfunc ")) doCallVFunc(cr.Substring(6), context);
+                else doCall(rest, context);
+                return;
+            }
             case "register": doRegister(rest, context); return;
             case "unregister": doUnregister(rest, context); return;
             case "teleport": case "tp": doTeleport(rest, context); return;
@@ -609,6 +617,12 @@ public partial class CSkript
             case "unparent": doUnparent(rest, context); return;
             case "take": doTake(rest, context); return;
             case "defuse": doDefuse(rest, context); return;
+            case "load":
+                if (rest.Trim().ToLower().StartsWith("gamedata")) doLoadGamedata(rest.Trim().Substring(8), context);
+                return;
+            case "write":
+                doWriteMem(rest, context);
+                return;
             case "save":
                 if (rest.Trim().ToLower().StartsWith("json ")) doSaveJson(rest.Trim().Substring(5), context);
                 else saveVariables();
