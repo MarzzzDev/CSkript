@@ -490,6 +490,14 @@ const NODE_DEFS = {
         ins: [{ id: "p", type: "data", label: "Pitch", def: "0" }, { id: "y", type: "data", label: "Yaw", def: "0" }, { id: "r", type: "data", label: "Roll", def: "0" }],
         outs: [{ id: "out", type: "data", label: "Angle", eval: (g, n) => `angle(${g.val(n, "p", "0")}, ${g.val(n, "y", "0")}, ${g.val(n, "r", "0")})` }]
     },
+    pure_vec_ang: {
+        cat: "Math & Vectors", title: "Vector To Angles", kind: "pure",
+        ins: [{ id: "vec", type: "data", label: "Dir", def: "vector(1, 0, 0)" }],
+        outs: [
+            { id: "pitch", type: "data", label: "Pitch", eval: (g, n) => `deg(atan2(-(${g.val(n, "vec", "vector(1, 0, 0)")}'s z), sqrt((${g.val(n, "vec", "vector(1, 0, 0)")}'s x) * (${g.val(n, "vec", "vector(1, 0, 0)")}'s x) + (${g.val(n, "vec", "vector(1, 0, 0)")}'s y) * (${g.val(n, "vec", "vector(1, 0, 0)")}'s y)))` },
+            { id: "yaw", type: "data", label: "Yaw", eval: (g, n) => `deg(atan2(${g.val(n, "vec", "vector(1, 0, 0)")}'s y, ${g.val(n, "vec", "vector(1, 0, 0)")}'s x))` }
+        ]
+    },
     pure_math: {
         cat: "Math & Vectors", title: "Math", kind: "pure",
         fields: [{ id: "op", type: "select", options: ["+", "-", "*", "/", "%"], def: "+" }],

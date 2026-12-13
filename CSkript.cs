@@ -9,6 +9,7 @@ using CounterStrikeSharp.API.Modules.Menu;
 using CounterStrikeSharp.API.Modules.Utils;
 using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using CounterStrikeSharp.API.Modules.Timers;
+using CounterStrikeSharp.API.Modules.UserMessages;
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
@@ -768,6 +769,52 @@ public partial class CSkript : BasePlugin
                 c.Binds["button"] = buttonId;
                 c.Binds["button id"] = buttonId;
             }));
+        if (hookOnce("player audio"))
+            HookUserMessage(208, onSoundUserMessage, HookMode.Pre);
+    }
+
+    private HookResult onSoundUserMessage(UserMessage um)
+    {
+        if (!eventTriggers.TryGetValue("player audio", out var list) || list.Count == 0)
+            return HookResult.Continue;
+
+        int entIdx = um.ReadInt("source_entity_index");
+        if (entIdx <= 0) return HookResult.Continue;
+
+        var ent = Utilities.GetEntityFromIndex<CBaseEntity>(entIdx);
+        if (ent == null || !ent.IsValid) return HookResult.Continue;
+
+        CCSPlayerController? player = null;
+        if (ent.DesignerName == "player")
+        {
+            var pawn = new CCSPlayerPawn(ent.Handle);
+            if (pawn.OriginalController.IsValid) player = pawn.OriginalController.Value;
+        }
+        else if (ent.OwnerEntity.IsValid && ent.OwnerEntity.Value != null)
+        {
+            var owner = ent.OwnerEntity.Value;
+            if (owner.DesignerName == "player")
+            {
+                var pawn = new CCSPlayerPawn(owner.Handle);
+                if (pawn.OriginalController.IsValid) player = pawn.OriginalController.Value;
+            }
+        }
+
+        if (player == null || !player.IsValid) return HookResult.Continue;
+
+        uint hash = um.ReadUInt("soundevent_hash");
+        var result = HookResult.Continue;
+        foreach (var trig in list)
+        {
+            var ctx = new ScriptContext { Source = trig.Source, Player = player };
+            ctx.Binds["player"] = player;
+            ctx.Binds["entity"] = ent;
+            ctx.Binds["sound hash"] = (double)hash;
+            ctx.Binds["entity index"] = (double)entIdx;
+            runBlock(trig.Body, ctx);
+            if (ctx.EventCancelled) result = HookResult.Stop;
+        }
+        return result;
     }
 
     private HookResult runDamage(string name, CCSPlayerPawn? pawn, CBaseEntity? entity, CTakeDamageInfo info, bool allowCancel)

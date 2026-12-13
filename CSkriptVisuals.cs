@@ -301,7 +301,7 @@ public partial class CSkript
         glow.Glow.GlowRange = range;
         glow.Glow.GlowTeam = -1;
         glow.Glow.GlowType = 3;
-        glow.Glow.GlowRangeMin = 100;
+        glow.Glow.GlowRangeMin = 0;
 
         var entry = new GlowEntry
         {

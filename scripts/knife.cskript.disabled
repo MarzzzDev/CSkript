@@ -20,6 +20,7 @@ on disconnect:
     delete {-awaiting_release::%player's slot%}
 
 every tick:
+    if count of active 
     if count of active thrown knives > 0 then:
         clear {_expired::*}
         loop all active thrown knives:
