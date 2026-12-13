@@ -494,8 +494,8 @@ const NODE_DEFS = {
         cat: "Math & Vectors", title: "Vector To Angles", kind: "pure",
         ins: [{ id: "vec", type: "data", label: "Dir", def: "vector(1, 0, 0)" }],
         outs: [
-            { id: "pitch", type: "data", label: "Pitch", eval: (g, n) => `deg(atan2(-(${g.val(n, "vec", "vector(1, 0, 0)")}'s z), sqrt((${g.val(n, "vec", "vector(1, 0, 0)")}'s x) * (${g.val(n, "vec", "vector(1, 0, 0)")}'s x) + (${g.val(n, "vec", "vector(1, 0, 0)")}'s y) * (${g.val(n, "vec", "vector(1, 0, 0)")}'s y)))` },
-            { id: "yaw", type: "data", label: "Yaw", eval: (g, n) => `deg(atan2(${g.val(n, "vec", "vector(1, 0, 0)")}'s y, ${g.val(n, "vec", "vector(1, 0, 0)")}'s x))` }
+            { id: "pitch", type: "data", label: "Pitch", eval: (g, n) => `(angle from vector(0, 0, 0) to ${g.val(n, "vec", "vector(1, 0, 0)")})'s pitch` },
+            { id: "yaw", type: "data", label: "Yaw", eval: (g, n) => `(angle from vector(0, 0, 0) to ${g.val(n, "vec", "vector(1, 0, 0)")})'s yaw` }
         ]
     },
     pure_math: {
