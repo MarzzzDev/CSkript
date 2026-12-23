@@ -89,7 +89,7 @@ public sealed class ScriptContext
 public partial class CSkript : BasePlugin
 {
     public override string ModuleName => "CSkript";
-    public override string ModuleVersion => "2.1.2";
+    public override string ModuleVersion => "3.0.0";
     public override string ModuleAuthor => "Marz";
     public override string ModuleDescription => "A Skript-style scripting engine for CounterStrikeSharp.";
 
@@ -140,6 +140,7 @@ public partial class CSkript : BasePlugin
     private volatile bool reloadPending;
 
     // kinda cheesy hard-coding it here JUST for the knife throwing but it  is useful and ill figure smth  else out soon
+    // 12/22/26 mfw i lie
     private static readonly MemoryFunctionVoid<nint, nint, nint, nint> StartTouchDispatcher =
         new(OperatingSystem.IsLinux()
             ? "55 48 89 E5 41 57 41 56 4C 8D 7D ? 49 89 D6 41 55 49 89 CD 41 54 49 89 FC 4C 89 FF 53 48 89 F3 48 83 EC 28"
@@ -180,6 +181,27 @@ public partial class CSkript : BasePlugin
         {
             int count = reloadAll();
             info.ReplyToCommand($"CSkript reloaded {count} trigger(s).");
+        });
+
+        AddCommand("css_cskdump", "Print compiled CSkript output for a script file", (player, info) =>
+        {
+            if (player != null && player.IsValid && !AdminManager.PlayerHasPermissions(player, "@css/root"))
+                return;
+            string name = info.ArgString.Trim();
+            if (name.Length == 0)
+            {
+                info.ReplyToCommand("usage: css_cskdump <filename>");
+                return;
+            }
+            string? match = activeScriptFiles().Concat(disabledScriptFiles())
+                .FirstOrDefault(f => Path.GetFileName(f).Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (match == null)
+            {
+                info.ReplyToCommand($"file not found: {name}");
+                return;
+            }
+            string compiled = LangFrontend.Preprocess(match, File.ReadAllText(match));
+            info.ReplyToCommand(compiled);
         });
 
         AddCommand("css_cskperf", "Toggle or view CSkript profiler", (player, info) =>
@@ -856,14 +878,27 @@ public partial class CSkript : BasePlugin
         return count;
     }
 
-    private static bool isScriptFile(string path) => path.EndsWith(".cskript", StringComparison.OrdinalIgnoreCase);
-    private static bool isDisabledScriptFile(string path) => path.EndsWith(".cskript.disabled", StringComparison.OrdinalIgnoreCase);
+    private static bool isScriptFile(string path)
+    {
+        foreach (var ext in LangFrontend.Extensions)
+            if (path.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
+    private static bool isDisabledScriptFile(string path)
+    {
+        foreach (var ext in LangFrontend.Extensions)
+            if (path.EndsWith(ext + ".disabled", StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
 
     private IEnumerable<string> activeScriptFiles()
     {
         if (!Directory.Exists(scriptsDir))
             yield break;
-        foreach (var file in Directory.EnumerateFiles(scriptsDir, "*.cskript", SearchOption.AllDirectories))
+        foreach (var file in Directory.EnumerateFiles(scriptsDir, "*", SearchOption.AllDirectories))
             if (isScriptFile(file))
                 yield return file;
     }
@@ -872,7 +907,7 @@ public partial class CSkript : BasePlugin
     {
         if (!Directory.Exists(scriptsDir))
             yield break;
-        foreach (var file in Directory.EnumerateFiles(scriptsDir, "*.cskript.disabled", SearchOption.AllDirectories))
+        foreach (var file in Directory.EnumerateFiles(scriptsDir, "*.disabled", SearchOption.AllDirectories))
             if (isDisabledScriptFile(file))
                 yield return file;
     }

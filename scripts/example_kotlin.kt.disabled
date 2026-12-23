@@ -1,0 +1,31 @@
+onLoad {
+    broadcast(" %green%[Kotlin]%white% loaded")
+}
+
+on<PlayerDeathEvent> {
+    if (attacker == null || attacker == victim) return
+    attacker.heal()
+    attacker.sendMessage(" %green%nice kill on ${victim.name}")
+}
+
+command("godmode", aliases = listOf("gm")) {
+    if (!sender.hasPermission("@css/generic")) {
+        sender.sendMessage(" %red%no perms")
+        return
+    }
+    if (session["god_${sender.steamId}"] != null) {
+        session.remove("god_${sender.steamId}")
+        sender.setGod(false)
+        sender.sendMessage(" %red%godmode off")
+    } else {
+        session["god_${sender.steamId}"] = true
+        sender.setGod(true)
+        sender.sendMessage(" %green%godmode on")
+    }
+}
+
+every("20s") {
+    for (p in alivePlayers) {
+        p.sendCenter("hp: ${p.health}")
+    }
+}

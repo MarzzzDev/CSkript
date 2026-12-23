@@ -4,7 +4,7 @@
 
 # cskript
 
-cskript is basically skript (the minecraft plugin) but for CS2 / CounterStrikeSharp. you write `.cskript` files, drop them in the `scripts/` folder next to the plugin, and they just run. edit a file, save it, it reloads (or run `css_cskreload` / `!cskript` if you're impatient).
+cskript is basically skript (the minecraft plugin) but for CS2 / CounterStrikeSharp. you write `.cskript` files (or `.java`, `.kt`, `.lua`, `.py` - see [LANGUAGES.md](LANGUAGES.md)), drop them in the `scripts/` folder next to the plugin, and they just run. edit a file, save it, it reloads (or run `css_cskreload` / `!cskript` if you're impatient).
 
 - **Docs:** https://marzzzdev.github.io/CSkript/
 - **Releases:** https://github.com/MarzzzDev/CSkript/releases
@@ -182,7 +182,7 @@ same `on <name>:` syntax:
 - `on client authorized` (`player`, `slot`, `steamid`)
 - `on hostname changed` (`hostname`)
 - `on chat` (`player`, `message`, `team chat`) - fires on every chat message, `cancel chat` blocks it
-- `on buttons changed` (`player`, `pressed`, `released`) / `on player use` (`player`, `target` — fires on `E` press)
+- `on buttons changed` (`player`, `pressed`, `released`) / `on player use` (`player`, `target` - fires on `E` press)
 - `on entity created` / `on entity spawned` / `on entity deleted` (`entity`)
 - `on entity parent changed` (`entity`, `parent`)
 - `on player take damage` / `on take damage` - **lets you change or block damage**, see the damage section below

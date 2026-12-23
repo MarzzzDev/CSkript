@@ -38,6 +38,7 @@ public partial class CSkript
             try
             {
                 text = File.ReadAllText(file);
+                text = LangFrontend.Preprocess(file, text);
             }
             catch (Exception ex)
             {

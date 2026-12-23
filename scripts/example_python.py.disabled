@@ -1,0 +1,25 @@
+@on_load
+def init():
+    broadcast(" %green%[Python]%white% ready")
+
+@event("player_death")
+def on_kill(e):
+    killer = e.attacker
+    victim = e.victim
+    if not killer or killer == victim:
+        return
+    killer.health = 100
+    killer.send_chat(f" %green%full hp%white% for killing {victim.name}")
+
+@command("lowgrav", aliases=["lg"])
+def low_grav(sender, args):
+    if not sender.has_permission("@css/generic"):
+        sender.send_chat(" %red%no perms")
+        return
+    set_convar("sv_gravity", 250)
+    broadcast(" %lightblue%low gravity enabled")
+
+@every("15s")
+def hud_loop():
+    for p in alive_players():
+        p.send_center(f"HP: {p.health}")

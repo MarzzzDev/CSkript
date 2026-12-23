@@ -1,0 +1,35 @@
+public class KillRewards extends CS2Plugin {
+
+    @OnLoad
+    public void onEnable() {
+        Server.broadcast(" %green%[Java]%white% KillRewards loaded");
+    }
+
+    @EventHandler
+    public void onKill(PlayerDeathEvent e) {
+        Player killer = e.getAttacker();
+        Player victim = e.getVictim();
+        if (killer == null || killer == victim) {
+            return;
+        }
+        killer.setHealth(Math.min(killer.getHealth() + 20, 100));
+        killer.sendMessage(" %green%+20 HP%white% for killing " + victim.getName());
+    }
+
+    @Command(name = "heal", aliases = {"h"})
+    public void onHeal(Player sender, String[] args) {
+        if (!sender.hasPermission("@css/generic")) {
+            sender.sendMessage(" %red%no perms");
+            return;
+        }
+        sender.heal();
+        sender.sendMessage(" %green%healed");
+    }
+
+    @Schedule(every = "30s")
+    public void reminder() {
+        for (Player p : Server.getAlivePlayers()) {
+            p.sendCenter("HP: " + p.getHealth());
+        }
+    }
+}

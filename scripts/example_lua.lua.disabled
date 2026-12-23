@@ -1,0 +1,24 @@
+hook.Add("PlayerDeath", "kill_refill", function(e)
+    local killer = e.attacker
+    local victim = e.victim
+    if not killer or killer == victim then return end
+    killer:SetHealth(100)
+    killer:ChatPrint(" %green%full hp%white% for killing " .. victim:Name())
+end)
+
+concommand.Add("slap", function(sender, args)
+    if not sender:HasPermission("@css/generic") then return end
+    local target = player.Find(args[1])
+    if not target then
+        sender:ChatPrint(" %red%player not found")
+        return
+    end
+    target:Slap(5, 450)
+    server.Broadcast(" %lightblue%" .. target:Name() .. "%white% got slapped")
+end)
+
+timer.Every("25s", function()
+    for _, p in ipairs(player.GetAlive()) do
+        p:CenterPrint("alive hp: " .. p:Health())
+    end
+end)
